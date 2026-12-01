@@ -69,13 +69,17 @@ async function initPassport() {
           <p><strong>Produto:</strong> ${escapeHtml(lot.product_label)}</p>
           <p><strong>Origem (Território):</strong> ${escapeHtml(lot.origin_community)}</p>
           <p><strong>Geolocalização EUDR:</strong> <span class="mono">${Number(lot.origin_lat).toFixed(6)}, ${Number(lot.origin_lng).toFixed(6)}</span> · Área: ${lot.origin_area_ha} ha</p>
-          <p><strong>Peso do Lote:</strong> ${lot.weight_kg} kg</p>
+          <p><strong>Peso do Lote:</strong> ${lot.weight_kg} kg ${lot.animal_count ? `· <strong>${lot.animal_count} cabeças</strong> (${(lot.ear_tags || []).length} brincos SRBIPA)` : ""}</p>
+          ${lot.car_code ? `<p><strong>CAR (SICAR):</strong> <span class="mono">${escapeHtml(lot.car_code)}</span></p>` : ""}
+          ${lot.gta_number ? `<p><strong>GTA (ADEPARÁ):</strong> <span class="mono">${escapeHtml(lot.gta_number)}</span></p>` : ""}
+          ${lot.export_destination ? `<p><strong>Destino Exportação:</strong> ${escapeHtml(lot.export_destination)}</p>` : ""}
           <p><strong>Hash da Origem On-Chain:</strong> <span class="mono">${shortHash(lot.origin_hash)}</span></p>
           ${lot.origin_polygon ? `<p><span class="badge badge-ok">${window.icon("mapPin", 12)} Polígono GeoJSON EUDR (> 4 ha) verificado</span></p>` : ""}
           ${lot.parent_codes && lot.parent_codes.length ? `<p><strong>Lotes de Origem (Transformação):</strong> ${lot.parent_codes.map(escapeHtml).join(", ")}</p>` : ""}
           ${rule ? `<p class="muted" style="margin-top:8px;"><strong>Critério de Qualidade:</strong> ${escapeHtml(rule.alertNote)}</p>` : ""}
           <div class="actions" style="margin-top:12px;">
-            <a class="btn btn-primary btn-sm" href="/api/lots/${encodeURIComponent(lot.code)}/eudr-export" target="_blank">${window.icon("download", 14)} Baixar Dossiê EUDR (GeoJSON + Provas)</a>
+            <a class="btn btn-primary btn-sm" href="/api/lots/${encodeURIComponent(lot.code)}/export-report" target="_blank">${window.icon("fileText", 14)} Certificado Exportação (PDF)</a>
+            <a class="btn btn-outline btn-sm" href="/api/lots/${encodeURIComponent(lot.code)}/eudr-export" target="_blank">${window.icon("download", 14)} Dossiê EUDR (JSON)</a>
           </div>
         </div>
 
@@ -86,6 +90,54 @@ async function initPassport() {
           <div id="map"></div>
         </div>
       </div>
+
+      ${
+        (lot.indirect_suppliers || []).length
+          ? `<div class="card">
+              <div class="card-head"><h3>${window.icon("shieldCheck", 18)} Cadeia de Fornecedores Indiretos (Combate à Lavagem de Gado · Selo Verde)</h3></div>
+              <div class="table-wrap"><table>
+                <thead><tr><th>Fase</th><th>Fazenda / Propriedade</th><th>CAR (SICAR)</th><th>Status Ambiental</th></tr></thead>
+                <tbody>
+                  ${lot.indirect_suppliers
+                    .map(
+                      (s) => `<tr>
+                        <td><strong>${escapeHtml(s.stage)}</strong></td>
+                        <td>${escapeHtml(s.farm)}</td>
+                        <td class="mono">${escapeHtml(s.car)}</td>
+                        <td><span class="badge badge-ok">${window.icon("checkCircle", 12)} ${escapeHtml(s.status || "REGULAR")}</span></td>
+                      </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table></div>
+            </div>`
+          : ""
+      }
+
+      ${
+        voyages.length
+          ? `<div class="card">
+              <div class="card-head"><h3>${window.icon("clock", 18)} Resumo da Viagem Fluvial &amp; SLA Logístico</h3></div>
+              <div class="table-wrap"><table>
+                <thead><tr><th>Rota</th><th>Embarcação</th><th>Distância</th><th>Tempo Real vs Previsto</th><th>Velocidade Média</th><th>Conformidade Carga</th></tr></thead>
+                <tbody>
+                  ${voyages
+                    .map(
+                      (v) => `<tr>
+                        <td><strong>${escapeHtml(v.route_name)}</strong></td>
+                        <td>${escapeHtml(v.vessel_name)}</td>
+                        <td>${v.km_traveled} km</td>
+                        <td><strong>${v.duration_hours} h</strong> (prev. ${v.estimated_hours} h)</td>
+                        <td>${v.avg_speed_kmh} km/h (${(v.avg_speed_kmh / 1.852).toFixed(1)} nós)</td>
+                        <td><span class="badge ${v.compliance_pct >= 90 ? "badge-ok" : "badge-warn"}">${v.compliance_pct}%</span></td>
+                      </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table></div>
+            </div>`
+          : ""
+      }
 
       <div class="card">
         <div class="card-head">

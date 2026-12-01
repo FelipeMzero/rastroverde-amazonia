@@ -36,6 +36,12 @@ async function initDb() {
       origin_polygon JSONB,
       origin_hash TEXT NOT NULL,
       weight_kg DOUBLE PRECISION NOT NULL,
+      car_code TEXT,
+      gta_number TEXT,
+      animal_count INTEGER,
+      ear_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+      indirect_suppliers JSONB NOT NULL DEFAULT '[]'::jsonb,
+      export_destination TEXT,
       status TEXT NOT NULL DEFAULT 'ativo',
       parent_codes JSONB NOT NULL DEFAULT '[]'::jsonb,
       tx_hash TEXT,
@@ -123,8 +129,15 @@ async function initDb() {
       tag_uid TEXT NOT NULL,
       vessel_name TEXT NOT NULL DEFAULT 'B/M Amazônia Bio I',
       route_name TEXT NOT NULL DEFAULT 'Óbidos → Belém',
+      origin_port TEXT NOT NULL DEFAULT 'Óbidos',
+      destination_port TEXT NOT NULL DEFAULT 'Belém',
       status TEXT NOT NULL DEFAULT 'em_andamento',
       km_traveled DOUBLE PRECISION NOT NULL DEFAULT 0,
+      avg_speed_kmh DOUBLE PRECISION NOT NULL DEFAULT 20.5,
+      duration_hours DOUBLE PRECISION NOT NULL DEFAULT 49.5,
+      estimated_hours DOUBLE PRECISION NOT NULL DEFAULT 49.5,
+      delay_hours DOUBLE PRECISION NOT NULL DEFAULT 0,
+      compliance_pct DOUBLE PRECISION NOT NULL DEFAULT 100,
       tx_count INTEGER NOT NULL DEFAULT 0,
       trail_points JSONB NOT NULL DEFAULT '[]'::jsonb,
       alert_pins JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -134,8 +147,21 @@ async function initDb() {
 
     -- Migracoes seguras para bancos ja existentes
     ALTER TABLE lots ADD COLUMN IF NOT EXISTS origin_polygon JSONB;
+    ALTER TABLE lots ADD COLUMN IF NOT EXISTS car_code TEXT;
+    ALTER TABLE lots ADD COLUMN IF NOT EXISTS gta_number TEXT;
+    ALTER TABLE lots ADD COLUMN IF NOT EXISTS animal_count INTEGER;
+    ALTER TABLE lots ADD COLUMN IF NOT EXISTS ear_tags JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE lots ADD COLUMN IF NOT EXISTS indirect_suppliers JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE lots ADD COLUMN IF NOT EXISTS export_destination TEXT;
     ALTER TABLE telemetry_readings ADD COLUMN IF NOT EXISTS merkle_root TEXT;
     ALTER TABLE telemetry_readings ADD COLUMN IF NOT EXISTS merkle_proof JSONB;
+    ALTER TABLE voyages ADD COLUMN IF NOT EXISTS origin_port TEXT NOT NULL DEFAULT 'Óbidos';
+    ALTER TABLE voyages ADD COLUMN IF NOT EXISTS destination_port TEXT NOT NULL DEFAULT 'Belém';
+    ALTER TABLE voyages ADD COLUMN IF NOT EXISTS avg_speed_kmh DOUBLE PRECISION NOT NULL DEFAULT 20.5;
+    ALTER TABLE voyages ADD COLUMN IF NOT EXISTS duration_hours DOUBLE PRECISION NOT NULL DEFAULT 49.5;
+    ALTER TABLE voyages ADD COLUMN IF NOT EXISTS estimated_hours DOUBLE PRECISION NOT NULL DEFAULT 49.5;
+    ALTER TABLE voyages ADD COLUMN IF NOT EXISTS delay_hours DOUBLE PRECISION NOT NULL DEFAULT 0;
+    ALTER TABLE voyages ADD COLUMN IF NOT EXISTS compliance_pct DOUBLE PRECISION NOT NULL DEFAULT 100;
 
     CREATE INDEX IF NOT EXISTS idx_events_lot_code ON events(lot_code);
     CREATE INDEX IF NOT EXISTS idx_telemetry_lot_code ON telemetry_readings(lot_code);

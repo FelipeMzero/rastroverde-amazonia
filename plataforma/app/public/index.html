@@ -30,10 +30,14 @@
           <span data-icon="layout"></span>
           <span>Painel &amp; Lotes</span>
         </button>
-        <button data-tab="tab-fluvial" data-title="Rota Fluvial · Óbidos → Belém" data-sub="Simulação de transporte fluvial no Rio Amazonas e Estreitos de Breves (~1.015 km) com Store-and-Forward e âncora on-chain">
+        <button data-tab="tab-fluvial" data-title="Rota Fluvial · Óbidos → Belém" data-sub="Visão do transportador: embarcação ao vivo, ETA, tempo médio de viagem, ITU bovino e sincronização Store-and-Forward">
           <span data-icon="ship"></span>
           <span>Mapa Fluvial</span>
           <span class="nav-pill">AO VIVO</span>
+        </button>
+        <button data-tab="tab-exportacao" data-title="Pecuária Sustentável &amp; Exportação (EUDR / Selo Verde)" data-sub="Visão do pecuarista, transportador e exportador: prontidão EUDR, fornecedores indiretos (CAR/GTA/SRBIPA), médias de tempo de viagem e certificado PDF">
+          <span data-icon="globe"></span>
+          <span>Pecuária &amp; Exportação</span>
         </button>
         <button data-tab="tab-hardware" data-title="Hardware, Tags &amp; Gateway" data-sub="Tags de baixo consumo (nRF52840 / SX1262 / NTAG 424 DNA), provisionamento de chaves e validação em 5 camadas">
           <span data-icon="cpu"></span>
@@ -193,6 +197,8 @@
                     <select name="product_type" required>
                       <option value="castanha-do-para">Castanha-do-Pará (UR &le; 75%)</option>
                       <option value="acai-congelado">Polpa de Açaí Congelada (&minus;18°C a &minus;25°C)</option>
+                      <option value="bovino-vivo">Pecuária Sustentável — Gado Vivo (ITU &le; 78 · SRBIPA)</option>
+                      <option value="carne-bovina-resfriada">Carne Bovina Exportação (&minus;2°C a +4°C · SIF)</option>
                       <option value="cacau-nativo">Cacau Nativo (UR &le; 70%)</option>
                       <option value="oleo-andiroba">Óleo de Andiroba (T &le; 40°C)</option>
                     </select>
@@ -404,6 +410,14 @@
                     <div class="v" id="voyageHumText">— %</div>
                   </div>
                   <div class="mini-stat">
+                    <div class="k"><span data-icon="clock" data-size="13"></span> Tempo / ETA Porto</div>
+                    <div class="v" id="voyageEtaText" style="font-size:0.92rem;">0.0 h · ETA 49.5 h</div>
+                  </div>
+                  <div class="mini-stat">
+                    <div class="k"><span data-icon="compass" data-size="13"></span> Velocidade / ITU</div>
+                    <div class="v" id="voyageSpeedThiText" style="font-size:0.92rem;">20.5 km/h (11.1 nós)</div>
+                  </div>
+                  <div class="mini-stat">
                     <div class="k"><span data-icon="mapPin" data-size="13"></span> Coordenadas (EUDR)</div>
                     <div class="v mono" id="voyageCoordText" style="font-size:0.78rem;">-1.918500, -55.518000</div>
                   </div>
@@ -416,16 +430,19 @@
                 <label style="margin-top:8px;">Injetar Ocorrência Real em Navegação</label>
                 <div class="actions">
                   <button class="btn btn-warn btn-sm" onclick="voyageInject('rain')">
-                    <span data-icon="cloudRain" data-size="14"></span> Chuva / Umidade &gt; 75%
+                    <span data-icon="cloudRain" data-size="14"></span> Chuva / UR &gt; 75%
+                  </button>
+                  <button class="btn btn-warn btn-sm" onclick="voyageInject('heat')">
+                    <span data-icon="thermometer" data-size="14"></span> Calor Balsa (ITU &gt; 78)
                   </button>
                   <button class="btn btn-warn btn-sm" onclick="voyageInject('freezer')">
-                    <span data-icon="thermometer" data-size="14"></span> Falha Freezer (&gt; &minus;18°C)
+                    <span data-icon="thermometer" data-size="14"></span> Falha Freezer
                   </button>
                   <button class="btn btn-danger btn-sm" onclick="voyageInject('seal')">
-                    <span data-icon="unlock" data-size="14"></span> Romper Lacre no Porão
+                    <span data-icon="unlock" data-size="14"></span> Romper Lacre
                   </button>
                   <button class="btn btn-river btn-sm" onclick="voyageForceSync()">
-                    <span data-icon="satellite" data-size="14"></span> Sync Starlink Agora
+                    <span data-icon="satellite" data-size="14"></span> Sync Starlink
                   </button>
                 </div>
               </div>
@@ -441,6 +458,153 @@
                 </div>
                 <div id="savedVoyagesBox" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;"></div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA: PECUÁRIA & EXPORTAÇÃO ==================== -->
+        <section id="tab-exportacao" class="tab-panel">
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div>
+                <div class="label">Aptos p/ Exportação</div>
+                <div class="value" id="expApto">—</div>
+                <div class="sub" id="expAptoSub">semáforo EUDR / Selo Verde</div>
+              </div>
+              <div class="kpi-icon"><span data-icon="globe" data-size="20"></span></div>
+            </div>
+            <div class="kpi">
+              <div>
+                <div class="label">Tempo Médio de Viagem</div>
+                <div class="value" id="expAvgHours">—</div>
+                <div class="sub" id="expAvgSpeed">velocidade fluvial média</div>
+              </div>
+              <div class="kpi-icon river"><span data-icon="clock" data-size="20"></span></div>
+            </div>
+            <div class="kpi">
+              <div>
+                <div class="label">Conformidade Carga</div>
+                <div class="value" id="expCompliance">—</div>
+                <div class="sub">faixa térmica / UR / ITU</div>
+              </div>
+              <div class="kpi-icon"><span data-icon="award" data-size="20"></span></div>
+            </div>
+            <div class="kpi">
+              <div>
+                <div class="label">Cabeças SRBIPA</div>
+                <div class="value" id="expHeads">—</div>
+                <div class="sub" id="expIndirectSub">fornecedores indiretos</div>
+              </div>
+              <div class="kpi-icon warn"><span data-icon="shieldCheck" data-size="20"></span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="globe" data-size="18"></span> Prontidão para Exportação (Visão do Exportador, Frigorífico &amp; Comprador UE)</h3>
+              <button class="btn btn-outline btn-sm" onclick="loadAnalytics()"><span data-icon="refresh" data-size="14"></span> Recalcular Score</button>
+            </div>
+            <p class="muted" style="margin-top:-6px;margin-bottom:14px;">Avalia 6 critérios obrigatórios em tempo real: Integridade Blockchain, Polígono EUDR (&gt; 4 ha), CAR + Fornecedores Indiretos (combate à lavagem de gado), Lacre Físico, Conformidade Térmica/ITU e Documentação (GTA/SRBIPA/EPCIS).</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Lote / Produto</th>
+                    <th>Destino Exportação</th>
+                    <th>CAR / GTA / Indiretos</th>
+                    <th>Qualidade / ITU</th>
+                    <th>Tempo Viagem</th>
+                    <th>Score / Semáforo</th>
+                    <th>Documentos</th>
+                  </tr>
+                </thead>
+                <tbody id="exportTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3><span data-icon="clock" data-size="18"></span> Média de Tempo de Viagem &amp; SLA por Rota Fluvial (Transportador)</h3>
+              </div>
+              <p class="muted" style="margin-top:-6px;margin-bottom:12px;">Consolidado das embarcações registradas para planejamento logístico de balsas boiadeiras e barcos regionais.</p>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Rota Fluvial</th><th>Viagens</th><th>Dist. Média</th><th>Tempo Real vs Prev.</th><th>Vel. Média</th><th>SLA Carga</th></tr>
+                  </thead>
+                  <tbody id="routeAveragesBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3><span data-icon="plus" data-size="18"></span> Cadastrar Lote de Pecuária Sustentável (SRBIPA / Selo Verde)</h3>
+              </div>
+              <form id="formCreateLivestock">
+                <div class="row">
+                  <div>
+                    <label>Código do Lote Bovino</label>
+                    <input name="code" placeholder="BOV-STM-2026-004" required />
+                  </div>
+                  <div>
+                    <label>Modalidade</label>
+                    <select name="product_type">
+                      <option value="bovino-vivo">Gado Vivo — Balsa Boiadeira (ITU &le; 78)</option>
+                      <option value="carne-bovina-resfriada">Carne Bovina Resfriada Exportação (&minus;2 a +4°C)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Fazenda de Origem (Engorda)</label>
+                    <input name="origin_community" placeholder="Fazenda Rio Azul — Santarém/PA" required />
+                  </div>
+                  <div>
+                    <label>CAR da Propriedade (SICAR)</label>
+                    <input name="car_code" placeholder="PA-1506807-9F1C2A4B7D8E4102" required />
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Número da GTA (ADEPARÁ)</label>
+                    <input name="gta_number" placeholder="GTA-PA-2026-991044" required />
+                  </div>
+                  <div>
+                    <label>Cabeças (Brincos SRBIPA)</label>
+                    <input name="animal_count" type="number" value="45" required />
+                  </div>
+                  <div>
+                    <label>Peso Total (kg)</label>
+                    <input name="weight_kg" type="number" value="21600" required />
+                  </div>
+                  <div>
+                    <label>Área (ha &gt; 4 gera polígono)</label>
+                    <input name="origin_area_ha" type="number" step="0.1" value="310" required />
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Fornecedor Indireto (Cria / Recria)</label>
+                    <input name="indirect_farm" placeholder="Fazenda Primavera — Alenquer/PA" />
+                  </div>
+                  <div>
+                    <label>CAR do Fornecedor Indireto</label>
+                    <input name="indirect_car" placeholder="PA-1500404-1C4A9B22E8104F01" />
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Destino de Exportação</label>
+                    <input name="export_destination" value="Porto de Vila do Conde (Barcarena/PA) → Rotterdam (UE)" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                  <span data-icon="award" data-size="15"></span> Registrar Lote Bovino &amp; Ancorar na Blockchain
+                </button>
+              </form>
             </div>
           </div>
         </section>

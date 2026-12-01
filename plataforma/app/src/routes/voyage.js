@@ -205,7 +205,7 @@ router.post("/port-event", async (req, res, next) => {
   }
 });
 
-// Salva historico de viagem fluvial (com trilha e pins de alerta) para replay posterior
+// Salva historico de viagem fluvial (com trilha, pins de alerta e tempos medios para SLA/Exportacao)
 router.post("/save", async (req, res, next) => {
   try {
     const {
@@ -213,8 +213,15 @@ router.post("/save", async (req, res, next) => {
       tag_uid,
       vessel_name = "B/M Amazônia Bio I",
       route_name = "Óbidos → Belém",
+      origin_port = "Óbidos",
+      destination_port = "Belém",
       status = "concluida",
       km_traveled = 1015,
+      avg_speed_kmh = 20.5,
+      duration_hours = 49.5,
+      estimated_hours = 49.5,
+      delay_hours = 0,
+      compliance_pct = 100,
       tx_count = 0,
       trail_points = [],
       alert_pins = [],
@@ -224,16 +231,23 @@ router.post("/save", async (req, res, next) => {
 
     const { rows: [voyage] } = await pool.query(
       `INSERT INTO voyages
-        (lot_code, tag_uid, vessel_name, route_name, status, km_traveled, tx_count, trail_points, alert_pins, finished_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $5 = 'concluida' THEN NOW() ELSE NULL END)
+        (lot_code, tag_uid, vessel_name, route_name, origin_port, destination_port, status, km_traveled, avg_speed_kmh, duration_hours, estimated_hours, delay_hours, compliance_pct, tx_count, trail_points, alert_pins, finished_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, CASE WHEN $7 = 'concluida' THEN NOW() ELSE NULL END)
        RETURNING *`,
       [
         String(lot_code).toUpperCase(),
         String(tag_uid).toUpperCase(),
         vessel_name,
         route_name,
+        origin_port,
+        destination_port,
         status,
         Number(km_traveled),
+        Number(avg_speed_kmh),
+        Number(duration_hours),
+        Number(estimated_hours),
+        Number(delay_hours),
+        Number(compliance_pct),
         Number(tx_count),
         JSON.stringify(trail_points),
         JSON.stringify(alert_pins),

@@ -123,6 +123,7 @@ pio device monitor -b 115200
 - **RBAC Multi-Organização (JWT + 4 Carteiras On-Chain):** perfis distintos para Admin UFOPA, Cooperativa CEQMO, Transportador Fluvial e UBA.
 - **Conexão ao vivo com Docker Engine:** painel integrado monitorando CPU %, memória MB, status, redes e logs (`stdout`/`stderr`) dos containers do stack via `/var/run/docker.sock`.
 - **Benchmark On-Chain + CSV:** compara transações individuais vs **Merkle Batch** direto na blockchain e exporta CSV.
+- **Pecuária Sustentável & Visão do Exportador:** suporte a `bovino-vivo` (cálculo automático do **ITU/THI** de estresse térmico na balsa boiadeira, **CAR**, **GTA**, **brincos SRBIPA** e **fornecedores indiretos** contra lavagem de gado) e `carne-bovina-resfriada` (−2 °C a +4 °C, rendimento máx. 56%), com **Semáforo de Prontidão para Exportação (0–100%)**, **média de tempo de viagem / ETA por rota fluvial** e **Certificado de Exportação imprimível em PDF** (`/export-report`).
 - **PWA Offline-First + Hardware Real:** Service Worker, fila IndexedDB, **Web Bluetooth (nRF52840)**, **Web NFC (NTAG 424 DNA)** e endpoint binário **LoRa 24 bytes** (`POST /api/hardware/gateway/binary`).
 
 ---
@@ -146,3 +147,4 @@ pio device monitor -b 115200
 | [09_hardware_validacao_fisica.md](09_hardware_validacao_fisica.md) | Ferramentas físicas de campo e bancada + protocolo de validação em 5 camadas |
 | [10_roadmap_evolucoes.md](10_roadmap_evolucoes.md) | Roadmap técnico de evoluções futuras |
 | [11_plano_desenvolvimento_hardware.md](11_plano_desenvolvimento_hardware.md) | Plano completo de hardware: BOM no Brasil, onde comprar, pinagem, segurança elétrica e testes |
+| [12_pecuaria_logistica_exportacao.md](12_pecuaria_logistica_exportacao.md) | Pecuária Sustentável (SRBIPA/Selo Verde/ITU), Visão do Transportador (Tempo Médio/ETA) e Visão do Exportador (EUDR/PDF) |

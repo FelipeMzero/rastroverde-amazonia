@@ -42,6 +42,12 @@ router.post("/", async (req, res, next) => {
       origin_area_ha = 2.5,
       origin_polygon = null,
       weight_kg,
+      car_code = null,
+      gta_number = null,
+      animal_count = null,
+      ear_tags = [],
+      indirect_suppliers = [],
+      export_destination = null,
       actor_name,
     } = req.body;
 
@@ -80,10 +86,22 @@ router.post("/", async (req, res, next) => {
       };
     }
 
+    const parsedEarTags = Array.isArray(ear_tags)
+      ? ear_tags
+      : String(ear_tags || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+    const parsedIndirect = Array.isArray(indirect_suppliers) ? indirect_suppliers : [];
+
     const originGeoJson = {
       geometry: parsedPolygon || { type: "Point", coordinates: [lng6, lat6] },
       area_ha: Number(origin_area_ha),
       eudr_cutoff_verified: "2020-12-31",
+      car_code: car_code || undefined,
+      gta_number: gta_number || undefined,
+      animal_count: animal_count ? Number(animal_count) : undefined,
+      indirect_suppliers_count: parsedIndirect.length,
       community_pseudonym: toBytes32Label(origin_community).slice(0, 18),
     };
 
@@ -101,8 +119,8 @@ router.post("/", async (req, res, next) => {
 
     const { rows: [lot] } = await pool.query(
       `INSERT INTO lots
-        (code, onchain_id, product_type, product_label, origin_community, origin_lat, origin_lng, origin_area_ha, origin_polygon, origin_hash, weight_kg, status, tx_hash)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'ativo',$12)
+        (code, onchain_id, product_type, product_label, origin_community, origin_lat, origin_lng, origin_area_ha, origin_polygon, origin_hash, weight_kg, car_code, gta_number, animal_count, ear_tags, indirect_suppliers, export_destination, status, tx_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'ativo',$18)
        RETURNING *`,
       [
         cleanCode,
@@ -116,6 +134,12 @@ router.post("/", async (req, res, next) => {
         parsedPolygon ? JSON.stringify(parsedPolygon) : null,
         originHash,
         weightNum,
+        car_code || null,
+        gta_number || null,
+        animal_count ? Number(animal_count) : null,
+        JSON.stringify(parsedEarTags),
+        JSON.stringify(parsedIndirect),
+        export_destination || null,
         receipt.hash,
       ]
     );
@@ -566,6 +590,12 @@ router.get("/:code/eudr-export", async (req, res, next) => {
         productLabel: lot.product_label,
         weightKg: lot.weight_kg,
         status: lot.status,
+        carCode: lot.car_code,
+        gtaNumber: lot.gta_number,
+        animalCount: lot.animal_count,
+        earTagsSrbipa: lot.ear_tags,
+        indirectSuppliers: lot.indirect_suppliers,
+        exportDestination: lot.export_destination,
         parentLots: lot.parent_codes,
         creationTxHash: lot.tx_hash,
       },
@@ -610,6 +640,114 @@ router.get("/:code/eudr-export", async (req, res, next) => {
 
     res.setHeader("Content-Disposition", `attachment; filename="EUDR_DDS_${code}.json"`);
     res.json(dds);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Certificado Imprimivel / PDF de Exportacao (para Exportador, Frigorifico, Alfandega UE e Comprador)
+router.get("/:code/export-report", async (req, res, next) => {
+  try {
+    const code = req.params.code.toUpperCase();
+    const { rows: [lot] } = await pool.query("SELECT * FROM lots WHERE code = $1", [code]);
+    if (!lot) return res.status(404).send("Lote não encontrado.");
+
+    const [audit, { rows: events }, { rows: telemetry }, { rows: voyages }] = await Promise.all([
+      buildAuditReport(code),
+      pool.query("SELECT * FROM events WHERE lot_code = $1 ORDER BY id ASC", [code]),
+      pool.query("SELECT * FROM telemetry_readings WHERE lot_code = $1 ORDER BY measured_at ASC", [code]),
+      pool.query("SELECT * FROM voyages WHERE lot_code = $1 ORDER BY started_at DESC", [code]),
+    ]);
+
+    const baseUrl = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get("host")}`;
+    const qrDataUrl = await QRCode.toDataURL(`${baseUrl}/lote.html?code=${encodeURIComponent(code)}`, { width: 150, margin: 1 });
+    const esc = (s) => String(s ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const ok = audit.overallStatus === "INTEGRO";
+
+    const indirectRows = (lot.indirect_suppliers || []).length
+      ? (lot.indirect_suppliers || [])
+          .map((s) => `<tr><td>${esc(s.stage)}</td><td>${esc(s.farm)}</td><td style="font-family:monospace;">${esc(s.car)}</td><td><strong>${esc(s.status || "REGULAR")}</strong></td></tr>`)
+          .join("")
+      : `<tr><td colspan="4" style="color:#666;">Cadeia direta (sem fornecedores indiretos cadastrados).</td></tr>`;
+
+    const voyageRows = voyages.length
+      ? voyages
+          .map((v) => `<tr><td>${esc(v.route_name)}</td><td>${esc(v.vessel_name)}</td><td>${v.km_traveled} km</td><td>${v.duration_hours} h (prev. ${v.estimated_hours} h)</td><td>${v.avg_speed_kmh} km/h</td><td>${v.compliance_pct}%</td></tr>`)
+          .join("")
+      : `<tr><td colspan="6" style="color:#666;">Nenhuma viagem fluvial finalizada registrada ainda.</td></tr>`;
+
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Certificado de Exportação &amp; Rastreabilidade — ${esc(lot.code)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body{font-family:'Outfit',sans-serif;color:#111;max-width:920px;margin:24px auto;padding:0 20px;line-height:1.45;}
+    .head{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #0f764a;padding-bottom:14px;margin-bottom:18px;}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:${ok ? "#dcfce7" : "#ffe4e6"};color:${ok ? "#15803d" : "#be123c"};}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;}
+    .box{border:1px solid #d5dfd9;border-radius:8px;padding:12px 14px;font-size:13px;}
+    h3{margin:16px 0 8px;font-size:15px;color:#0f764a;text-transform:uppercase;letter-spacing:.04em;}
+    table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;}
+    th,td{border:1px solid #d5dfd9;padding:6px 8px;text-align:left;}
+    th{background:#f3f7f5;}
+    .mono{font-family:'JetBrains Mono',monospace;font-size:11px;word-break:break-all;}
+    .no-print{margin-bottom:16px;display:flex;gap:10px;}
+    .btn{background:#0f764a;color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-family:inherit;font-weight:600;text-decoration:none;font-size:13px;}
+    @media print{.no-print{display:none;}}
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <button class="btn" onclick="window.print()">Imprimir / Salvar em PDF</button>
+    <a class="btn" style="background:#0284c7;" href="/api/lots/${encodeURIComponent(lot.code)}/eudr-export" target="_blank">Baixar EUDR DDS (JSON)</a>
+    <a class="btn" style="background:#475569;" href="/">Voltar à Plataforma</a>
+  </div>
+  <div class="head">
+    <div>
+      <div style="font-size:12px;color:#52685d;font-weight:600;">RASTROVERDE AMAZÔNIA · DOSSIÊ DE EXPORTAÇÃO (EUDR UE 2023/1115 / SELO VERDE / SRBIPA)</div>
+      <h1 style="margin:4px 0 4px;font-size:24px;">Certificado de Origem &amp; Integridade: ${esc(lot.code)}</h1>
+      <span class="badge">${ok ? "BLOCKCHAIN 100% ÍNTEGRA" : "DIVERGÊNCIA DETECTADA"}</span>
+    </div>
+    <img src="${qrDataUrl}" alt="QR Passaporte" style="border:1px solid #d5dfd9;border-radius:6px;" />
+  </div>
+
+  <div class="grid">
+    <div class="box">
+      <strong>Dados do Lote &amp; Exportação</strong><br/>
+      Produto: <strong>${esc(lot.product_label)}</strong><br/>
+      Peso: <strong>${lot.weight_kg} kg</strong> ${lot.animal_count ? `· <strong>${lot.animal_count} cabeças</strong>` : ""}<br/>
+      Origem: ${esc(lot.origin_community)}<br/>
+      Destino Exportação: ${esc(lot.export_destination || "Porto de Belém / Vila do Conde (PA)")}<br/>
+      Geolocalização EUDR: <span class="mono">${Number(lot.origin_lat).toFixed(6)}, ${Number(lot.origin_lng).toFixed(6)}</span> (${lot.origin_area_ha} ha ${lot.origin_polygon ? "· Polígono GeoJSON" : "· Ponto"})
+    </div>
+    <div class="box">
+      <strong>Regularidade Ambiental, Sanitária &amp; Blockchain</strong><br/>
+      CAR: <span class="mono">${esc(lot.car_code || "Área Comunitária / MFE")}</span><br/>
+      GTA (ADEPARÁ): <span class="mono">${esc(lot.gta_number || "Não aplicável")}</span><br/>
+      Brincos SRBIPA/RFID: ${(lot.ear_tags || []).length ? `${(lot.ear_tags || []).length} registrados (${esc((lot.ear_tags || []).slice(0, 3).join(", "))}...)` : "Não aplicável"}<br/>
+      Hash Origem On-Chain: <span class="mono">${esc(lot.origin_hash)}</span><br/>
+      Eventos Ancorados: <strong>${audit.onchainEventCount}</strong> · Emitido em: ${new Date().toLocaleString("pt-BR")}
+    </div>
+  </div>
+
+  <h3>1. Cadeia de Fornecedores Indiretos (Combate à Lavagem / Triangulação)</h3>
+  <table><thead><tr><th>Fase</th><th>Propriedade / Origem</th><th>CAR (SICAR)</th><th>Selo Verde / EUDR</th></tr></thead><tbody>${indirectRows}</tbody></table>
+
+  <h3>2. Logística Fluvial, Tempo de Viagem &amp; SLA</h3>
+  <table><thead><tr><th>Rota</th><th>Embarcação</th><th>Distância</th><th>Tempo de Viagem</th><th>Velocidade Média</th><th>Conformidade</th></tr></thead><tbody>${voyageRows}</tbody></table>
+
+  <h3>3. Cadeia EPCIS 2.0 &amp; Provas Criptográficas (${events.length} registros · ${telemetry.length} leituras de sensores)</h3>
+  <table>
+    <thead><tr><th>#</th><th>Tipo</th><th>Ator / Tag</th><th>Local</th><th>Hash On-Chain</th><th>TX Hash</th></tr></thead>
+    <tbody>
+      ${events.map((e) => `<tr><td>#${e.chain_index ?? "?"}</td><td>${esc(e.event_type)}</td><td>${esc(e.actor_name)}</td><td>${esc(e.location_name)}</td><td class="mono">${esc(e.payload_hash.slice(0, 18))}…</td><td class="mono">${esc((e.tx_hash || "").slice(0, 16))}…</td></tr>`).join("")}
+    </tbody>
+  </table>
+</body>
+</html>`);
   } catch (err) {
     next(err);
   }

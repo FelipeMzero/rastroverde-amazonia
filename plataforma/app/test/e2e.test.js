@@ -1,7 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { buildMerkleTree, getMerkleProof, verifyMerkleProof } = require("../src/merkle");
-const { encodeCompactLoRaPayload, decodeCompactLoRaPayload } = require("../src/validator");
+const { encodeCompactLoRaPayload, decodeCompactLoRaPayload, calcBovineThi } = require("../src/validator");
 const { hashObject } = require("../src/blockchain");
 
 const BASE = process.env.TEST_BASE_URL || "http://localhost:3000";
@@ -57,6 +57,11 @@ describe("Unit: Merkle Tree & LoRa 24B Binary Codec", () => {
     assert.equal(decoded.lat, original.lat);
     assert.equal(decoded.lng, original.lng);
     assert.equal(decoded.nonce, 42);
+  });
+
+  it("calcula corretamente o ITU bovino (bem-estar animal em balsa boiadeira)", () => {
+    assert.ok(calcBovineThi(25.0, 70.0) < 75); // conforto termico
+    assert.ok(calcBovineThi(33.5, 82.0) > 78); // estresse termico critico
   });
 });
 
@@ -175,5 +180,25 @@ describe("E2E: Plataforma RastroVerde em Docker (se servidor ativo)", async () =
       const r = await req(p);
       assert.equal(emojiRegex.test(r.text), false, `Sem emojis em ${p}`);
     }
+  });
+
+  it("Pecuaria Sustentavel, Analytics de Exportacao, Medias de Viagem e Certificado PDF", async (t) => {
+    if (!serverUp) return t.skip("Servidor Docker nao esta rodando");
+    const an = await req("/api/analytics/overview");
+    assert.equal(an.status, 200);
+    assert.ok(an.json.logistics.avgTravelHours > 0, "Tempo medio de viagem calculado");
+    assert.ok(an.json.logistics.routeAverages.length >= 2, "Medias por rota fluvial populadas");
+    assert.ok(an.json.livestock.totalCattleHeads >= 60, "Cabecas SRBIPA contabilizadas");
+    assert.ok(an.json.livestock.totalIndirectFarms >= 2, "Fornecedores indiretos contabilizados");
+
+    const bovLot = an.json.lots.find((l) => l.productType === "bovino-vivo");
+    assert.ok(bovLot, "Lote bovino piloto presente no painel de exportacao");
+    assert.equal(bovLot.readinessStatus, "APTO");
+    assert.equal(bovLot.score, 100);
+
+    const cert = await req(`/api/lots/${encodeURIComponent(bovLot.code)}/export-report`);
+    assert.equal(cert.status, 200);
+    assert.match(cert.text, /Certificado de Origem/);
+    assert.match(cert.text, /Fornecedores Indiretos/);
   });
 });

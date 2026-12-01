@@ -37,7 +37,32 @@ const PRODUCT_RULES = {
     maxYieldBps: 4500, // 45% max de extracao de oleo das sementes
     alertNote: "Temperatura > 40°C acelera oxidação lipídica do óleo vegetal.",
   },
+  "bovino-vivo": {
+    label: "Pecuária Sustentável — Gado Vivo (SRBIPA / Selo Verde)",
+    maxHumidityPct: 95.0,
+    minTempC: 15.0,
+    maxTempC: 36.0,
+    maxThi: 78.0, // Indice de Temperatura e Umidade (ITU/THI) para bem-estar bovino em balsa boiadeira
+    maxYieldBps: 10000, // Balanco de massa/cabecas: nunca podem chegar mais animais/kg do que embarcaram
+    alertNote: "ITU (estresse térmico bovino) > 78 exige ventilação/hidratação na balsa boiadeira. Obrigatório CAR, GTA e brincos SRBIPA.",
+  },
+  "carne-bovina-resfriada": {
+    label: "Carne Bovina Exportação (SIF / Cadeia Fria EUDR)",
+    maxHumidityPct: 95.0,
+    minTempC: -2.0,
+    maxTempC: 4.0,
+    maxYieldBps: 5600, // Rendimento medio de carcaca/desossa max 56% (impede lavagem de carne ilegal)
+    alertNote: "Cadeia fria estrita de -2°C a +4°C até o contêiner refrigerado no porto. Rendimento máx. frigorífico: 56%.",
+  },
 };
+
+/**
+ * Calcula o Indice de Temperatura e Umidade (ITU / THI) para bem-estar animal bovino:
+ * ITU = 0.8 * T + (UR / 100) * (T - 14.4) + 46.4
+ */
+function calcBovineThi(tempC, humPct) {
+  return Number((0.8 * tempC + (humPct / 100) * (tempC - 14.4) + 46.4).toFixed(1));
+}
 
 function haversineKm(lat1, lon1, lat2, lon2) {
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -198,16 +223,23 @@ function validatePhysicalAndDomain({ readingPayload, lotRow, lastReading }) {
     });
   }
 
-  // Camada 5: Regras da Bioeconomia
+  // Camada 5: Regras da Bioeconomia e Pecuaria Sustentavel (inclui ITU/THI bovino)
   const rule = PRODUCT_RULES[lotRow.product_type] || PRODUCT_RULES["castanha-do-para"];
   const qualityIssues = [];
+  let thiValue = null;
+  if (rule.maxThi != null) {
+    thiValue = calcBovineThi(temp, hum);
+    if (thiValue > rule.maxThi) {
+      qualityIssues.push(`ITU bovino ${thiValue} > limite ${rule.maxThi} (estresse térmico no transporte)`);
+    }
+  }
   if (hum > rule.maxHumidityPct) qualityIssues.push(`UR ${hum}% > limite ${rule.maxHumidityPct}%`);
   if (temp > rule.maxTempC) qualityIssues.push(`T ${temp}°C > máximo ${rule.maxTempC}°C`);
   if (temp < rule.minTempC) qualityIssues.push(`T ${temp}°C < mínimo ${rule.minTempC}°C`);
 
   if (qualityIssues.length > 0) {
     checks.push({
-      layer: "5. Conformidade Bioeconomia",
+      layer: "5. Conformidade Bioeconomia / Pecuária",
       status: "WARN",
       detail: `${qualityIssues.join("; ")}. ${rule.alertNote}`,
     });
@@ -215,9 +247,9 @@ function validatePhysicalAndDomain({ readingPayload, lotRow, lastReading }) {
     reasons.push(`Alerta de qualidade: ${qualityIssues.join(", ")}`);
   } else {
     checks.push({
-      layer: "5. Conformidade Bioeconomia",
+      layer: "5. Conformidade Bioeconomia / Pecuária",
       status: "PASS",
-      detail: `Dentro dos parâmetros seguros para ${rule.label}.`,
+      detail: `Dentro dos parâmetros seguros para ${rule.label}${thiValue != null ? ` (ITU=${thiValue} — conforto térmico OK)` : ""}.`,
     });
   }
 
@@ -336,6 +368,7 @@ async function validateTelemetryPacket({ packet, tagRow, lotRow, lastReading }) 
 
 module.exports = {
   PRODUCT_RULES,
+  calcBovineThi,
   validateTelemetryPacket,
   validatePhysicalAndDomain,
   encodeCompactLoRaPayload,

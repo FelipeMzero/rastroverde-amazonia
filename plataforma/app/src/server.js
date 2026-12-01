@@ -13,6 +13,7 @@ const statsRoutes = require("./routes/stats");
 const dockerRoutes = require("./routes/docker");
 const voyageRoutes = require("./routes/voyage");
 const benchmarkRoutes = require("./routes/benchmark");
+const analyticsRoutes = require("./routes/analytics");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -36,6 +37,7 @@ app.use("/api/hardware", hardwareRoutes);
 app.use("/api/docker", dockerRoutes);
 app.use("/api/voyage", voyageRoutes);
 app.use("/api/benchmark", benchmarkRoutes);
+app.use("/api/analytics", analyticsRoutes);
 
 app.use((err, req, res, next) => {
   console.error("[api-error]", err);

@@ -11,7 +11,7 @@ async function seedDemoData({ force = false } = {}) {
   const { rows: existing } = await pool.query("SELECT code, onchain_id FROM lots ORDER BY id ASC");
   const adminContract = getContract("admin");
 
-  if (existing.length >= 2 && !force) {
+  if (existing.length >= 3 && !force) {
     const chainLot = await adminContract.lotes(existing[0].onchain_id);
     if (Number(chainLot.criadoEm) > 0) {
       console.log("[seed] Banco e blockchain já sincronizados. Mantendo dados existentes.");
@@ -202,7 +202,138 @@ async function seedDemoData({ force = false } = {}) {
     ],
   });
 
-  console.log("[seed] Dados piloto criados (RBAC multi-carteira, Polígono EUDR e Merkle Batch)!");
+  // 3) Pecuaria Sustentavel do Para (SRBIPA / Selo Verde / CAR / GTA / Fornecedores Indiretos / EUDR)
+  const bovCode = await pickFreeCode("BOV-OBD-2026-003");
+  const bovOnchainId = toBytes32Label(bovCode);
+  const bovPolygon = {
+    type: "Polygon",
+    coordinates: [[
+      [-55.5580, -1.8980],
+      [-55.5080, -1.8980],
+      [-55.5080, -1.8580],
+      [-55.5580, -1.8580],
+      [-55.5580, -1.8980],
+    ]],
+  };
+  const bovIndirect = [
+    { stage: "Cria (Bezerro)", farm: "Fazenda Esperança — Alenquer/PA", car: "PA-1500404-9A1D3F77C21048B9", status: "REGULAR" },
+    { stage: "Recria", farm: "Fazenda Vale Verde — Curuá/PA", car: "PA-1502855-4E7C11B2F90441A2", status: "REGULAR" },
+  ];
+  const bovEarTags = Array.from({ length: 12 }, (_, idx) => `BR0150026${String(idx + 1).padStart(4, "0")}`);
+  const bovOrigin = {
+    geometry: bovPolygon,
+    area_ha: 420.0,
+    car_code: "PA-1505106-7B2E94F1C3A042E1",
+    gta_number: "GTA-PA-2026-884120",
+    animal_count: 60,
+    eudr_cutoff_verified: "2020-12-31",
+    indirect_suppliers_count: bovIndirect.length,
+  };
+  const bovOriginHash = hashObject(bovOrigin);
+  const bTx = await coopContract.criarLote(bovOnchainId, toBytes32Label("bovino-vivo"), bovOriginHash, 28800000n); // 28.800 kg (60 cabecas x 480 kg)
+  const bRc = await bTx.wait();
+
+  await pool.query(
+    `INSERT INTO lots
+      (code, onchain_id, product_type, product_label, origin_community, origin_lat, origin_lng, origin_area_ha, origin_polygon, origin_hash, weight_kg, car_code, gta_number, animal_count, ear_tags, indirect_suppliers, export_destination, status, tx_hash)
+     VALUES ($1,$2,'bovino-vivo','Pecuária Sustentável — Gado Vivo (SRBIPA / Selo Verde)','Fazenda São Jorge — Óbidos/PA',-1.878000,-55.533000,420.0,$3,$4,28800,'PA-1505106-7B2E94F1C3A042E1','GTA-PA-2026-884120',60,$5,$6,'Porto de Vila do Conde (Barcarena/PA) → Rotterdam (UE)','ativo',$7)`,
+    [
+      bovCode,
+      bovOnchainId,
+      JSON.stringify(bovPolygon),
+      bovOriginHash,
+      JSON.stringify(bovEarTags),
+      JSON.stringify(bovIndirect),
+      bRc.hash,
+    ]
+  );
+
+  const bovEvents = [
+    {
+      contract: coopContract,
+      event_type: "commissioning",
+      action: "ADD",
+      biz: "commissioning",
+      actor: "Fazenda São Jorge — Óbidos/PA (Carteira #1)",
+      loc: "Curral de Embarque — Óbidos/PA",
+      lat: -1.9185,
+      lng: -55.5180,
+      notes: "60 cabeças conferidas com brincos RFID SRBIPA, GTA-PA-2026-884120 e Selo Verde SEMAS regular (direto + 2 indiretos).",
+    },
+    {
+      contract: barcoContract,
+      event_type: "shipping",
+      action: "OBSERVE",
+      biz: "shipping",
+      actor: "Balsa Boiadeira Tapajós Express (Carteira #2)",
+      loc: "Porto Fluvial de Óbidos — Embarque",
+      lat: -1.9185,
+      lng: -55.5180,
+      notes: "Partida fluvial Óbidos → Porto de Vila do Conde (Barcarena/PA) com ventilação ativa e monitoramento de ITU.",
+    },
+  ];
+
+  for (const ev of bovEvents) {
+    const payload = {
+      type: "ObjectEvent",
+      epcisVersion: "2.0",
+      action: ev.action,
+      bizStep: ev.biz,
+      lotCode: bovCode,
+      locationName: ev.loc,
+      lat: ev.lat,
+      lng: ev.lng,
+      notes: ev.notes,
+      recordedAt: new Date().toISOString(),
+    };
+    const h = hashObject(payload);
+    const eRc = await (await ev.contract.registrarEvento(bovOnchainId, toBytes32Label(ev.event_type), h)).wait();
+    const total = Number(await adminContract.totalEventos(bovOnchainId));
+    await pool.query(
+      `INSERT INTO events (lot_code, chain_index, event_type, epcis_action, biz_step, actor_name, author_address, location_name, lat, lng, payload, payload_hash, tx_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [bovCode, total - 1, ev.event_type, ev.action, ev.biz, ev.actor, eRc.from, ev.loc, ev.lat, ev.lng, payload, h, eRc.hash]
+    );
+  }
+
+  const tagBovWallet = ethers.Wallet.createRandom();
+  const bindRc3 = await (await coopContract.vincularTag(tagBovWallet.address, bovOnchainId)).wait();
+  await pool.query(
+    `INSERT INTO hardware_tags (tag_uid, hardware_type, secure_element, eth_address, sim_private_key, lot_code, status, battery_mv, seal_status, last_nonce, calibration_due, tx_hash)
+     VALUES ('TAG-LORA-BOI03','LoRa-SX1262','nRF52840 + SHT40 (Balsa Boiadeira)',$1,$2,$3,'vinculada',3590,'intacto',0,'2027-06-01',$4)`,
+    [tagBovWallet.address, tagBovWallet.privateKey, bovCode, bindRc3.hash]
+  );
+
+  await processMerkleBatch({
+    tag_uid: "TAG-LORA-BOI03",
+    gateway_id: "GW-BALSA-BOIADEIRA-03 (AU915 Merkle)",
+    readings: [
+      { measured_at: new Date(Date.now() - 240 * 60000).toISOString(), temperature_c: 25.4, humidity_pct: 71.0, battery_mv: 3595, lat: -1.9185, lng: -55.5180, location_label: "Porto de Óbidos" },
+      { measured_at: new Date(Date.now() - 120 * 60000).toISOString(), temperature_c: 26.2, humidity_pct: 73.5, battery_mv: 3592, lat: -2.4160, lng: -54.7060, location_label: "Santarém (Escala Hidratação)" },
+      { measured_at: new Date(Date.now() - 30 * 60000).toISOString(), temperature_c: 25.9, humidity_pct: 74.0, battery_mv: 3590, lat: -2.0250, lng: -54.0600, location_label: "Monte Alegre (Rio Amazonas)" },
+    ],
+  });
+
+  // Atualiza destinos de exportacao da Castanha e Acai para enriquecer a visao do Exportador
+  await pool.query("UPDATE lots SET car_code = 'PA-1505304-QUILOMBO-TROMBETAS', export_destination = 'Porto de Belém (PA) → Hamburgo (DE)' WHERE code = $1", [castCode]);
+  await pool.query("UPDATE lots SET car_code = 'PA-1506807-VARZEA-LAGOGRANDE', export_destination = 'Porto de Belém (PA) → Miami (US)' WHERE code = $1", [acaiCode]);
+
+  // Historico inicial de viagens fluviais (fornece medias reais de tempo de viagem, velocidade e SLA!)
+  await pool.query(
+    `INSERT INTO voyages (lot_code, tag_uid, vessel_name, route_name, origin_port, destination_port, status, km_traveled, avg_speed_kmh, duration_hours, estimated_hours, delay_hours, compliance_pct, tx_count, alert_pins, started_at, finished_at)
+     VALUES
+       ($1, 'TAG-BLE-ORX01', 'B/M Amazônia Bio I', 'Óbidos → Belém', 'Óbidos', 'Belém', 'concluida', 1015, 19.9, 51.0, 49.5, 1.5, 91.7, 8, $4, NOW() - INTERVAL '5 days', NOW() - INTERVAL '3 days'),
+       ($2, 'TAG-LORA-ACAI02', 'B/M Tapajós Frigorífico', 'Santarém → Belém', 'Santarém', 'Belém', 'concluida', 876, 20.8, 42.1, 43.0, -0.9, 100.0, 6, '[]'::jsonb, NOW() - INTERVAL '4 days', NOW() - INTERVAL '2 days'),
+       ($3, 'TAG-LORA-BOI03', 'Balsa Boiadeira Tapajós Express', 'Óbidos → Vila do Conde (Barcarena)', 'Óbidos', 'Vila do Conde', 'concluida', 985, 20.3, 48.5, 48.0, 0.5, 100.0, 7, '[]'::jsonb, NOW() - INTERVAL '3 days', NOW() - INTERVAL '1 day')`,
+    [
+      castCode,
+      acaiCode,
+      bovCode,
+      JSON.stringify([{ lat: -1.691, lng: -50.48, km: 745, title: "Alerta Aflatoxina (Breves)", detail: "UR 78.4% nos Estreitos de Breves", severity: "warn" }]),
+    ]
+  );
+
+  console.log("[seed] Dados piloto criados (Castanha, Açaí, Pecuária SRBIPA + Histórico de Viagens)!");
 }
 
 module.exports = { seedDemoData };

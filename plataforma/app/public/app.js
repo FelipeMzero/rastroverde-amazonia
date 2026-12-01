@@ -95,6 +95,9 @@ window.switchTab = function (tabId) {
     loadDockerStatus();
     loadDockerLogs();
   }
+  if (tabId === "tab-exportacao") {
+    loadAnalytics();
+  }
 };
 
 document.querySelectorAll("#sideNav button").forEach((btn) => {
@@ -144,6 +147,7 @@ window.loadAll = async function () {
     renderValidationLogs(logsRes.logs);
     populateSelects();
     loadDockerStatus();
+    loadAnalytics();
   } catch (err) {
     window.toast("Erro ao carregar dados: " + err.message);
   }
@@ -807,6 +811,130 @@ window.runBenchmark = async function () {
     btn.disabled = false;
   }
 };
+
+// ==================== PECUÁRIA, EXPORTAÇÃO & MÉDIAS DE VIAGEM ====================
+window.loadAnalytics = async function () {
+  try {
+    const a = await api("/api/analytics/overview");
+    document.getElementById("expApto").textContent = `${a.exportSummary.aptoCount} / ${a.exportSummary.totalLots}`;
+    document.getElementById("expAptoSub").textContent = `${a.exportSummary.atencaoCount} atenção · ${a.exportSummary.bloqueadoCount} bloqueado(s)`;
+    document.getElementById("expAvgHours").textContent = `${a.logistics.avgTravelHours} h`;
+    document.getElementById("expAvgSpeed").textContent = `${a.logistics.avgSpeedKmh} km/h (${a.logistics.avgSpeedKnots} nós) · atraso ${a.logistics.avgDelayHours >= 0 ? "+" : ""}${a.logistics.avgDelayHours} h`;
+    document.getElementById("expCompliance").textContent = `${a.logistics.globalCompliancePct}%`;
+    document.getElementById("expHeads").textContent = a.livestock.totalCattleHeads;
+    document.getElementById("expIndirectSub").textContent = `${a.livestock.totalIndirectFarms} fazenda(s) indireta(s) verificada(s)`;
+
+    const expBody = document.getElementById("exportTableBody");
+    expBody.innerHTML = (a.lots || [])
+      .map((l) => {
+        const semCls =
+          l.readinessStatus === "APTO"
+            ? "badge-ok"
+            : l.readinessStatus === "ATENCAO"
+            ? "badge-warn"
+            : "badge-danger";
+        const semIco =
+          l.readinessStatus === "APTO"
+            ? "checkCircle"
+            : l.readinessStatus === "ATENCAO"
+            ? "alertTriangle"
+            : "xCircle";
+
+        const indirectHtml = (l.indirectSuppliers || []).length
+          ? `<div class="muted" style="font-size:0.75rem;">${l.indirectSuppliers.length} indireto(s): ${l.indirectSuppliers.map((s) => escapeHtml(s.stage)).join(" → ")}</div>`
+          : `<div class="muted" style="font-size:0.75rem;">Cadeia direta</div>`;
+
+        const checksPills = (l.checks || [])
+          .map((c) => `<span class="badge ${c.ok ? "badge-ok" : "badge-danger"}" style="font-size:0.65rem;margin:1px;">${escapeHtml(c.name)}</span>`)
+          .join("");
+
+        return `<tr>
+          <td>
+            <strong>${escapeHtml(l.code)}</strong>
+            <div class="muted" style="font-size:0.78rem;">${escapeHtml(l.productLabel)}</div>
+            <div class="muted" style="font-size:0.74rem;">${l.weightKg} kg${l.animalCount ? ` · <strong>${l.animalCount} cabeças</strong> (${l.earTagsCount} brincos)` : ""}</div>
+          </td>
+          <td><strong>${escapeHtml(l.exportDestination)}</strong><div class="muted" style="font-size:0.75rem;">${escapeHtml(l.originCommunity)}</div></td>
+          <td>
+            <div class="mono" style="font-size:0.72rem;">CAR: ${escapeHtml(l.carCode || "—")}</div>
+            ${l.gtaNumber ? `<div class="mono" style="font-size:0.72rem;">GTA: ${escapeHtml(l.gtaNumber)}</div>` : ""}
+            ${indirectHtml}
+          </td>
+          <td>
+            <strong>${l.compliancePct}%</strong> <span class="muted">(${l.readingsCount} leit.)</span>
+            ${l.maxThi != null ? `<div class="muted" style="font-size:0.75rem;">ITU máx: <strong>${l.maxThi}</strong> (lim. 78)</div>` : ""}
+          </td>
+          <td>${l.avgVoyageHours != null ? `<strong>${l.avgVoyageHours} h</strong>` : `<span class="muted">Em preparo</span>`}</td>
+          <td>
+            <span class="badge ${semCls}">${window.icon(semIco, 12)} ${l.readinessStatus} (${l.score}%)</span>
+            <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:2px;">${checksPills}</div>
+          </td>
+          <td>
+            <div class="actions">
+              <a class="btn btn-primary btn-sm" href="/api/lots/${encodeURIComponent(l.code)}/export-report" target="_blank">${window.icon("fileText", 13)} Certificado PDF</a>
+              <a class="btn btn-outline btn-sm" href="/api/lots/${encodeURIComponent(l.code)}/eudr-export" target="_blank">${window.icon("download", 13)} EUDR</a>
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    const routeBody = document.getElementById("routeAveragesBody");
+    routeBody.innerHTML = (a.logistics.routeAverages || []).length
+      ? a.logistics.routeAverages
+          .map((r) => {
+            const diff = Number((r.avgHours - r.estimatedHours).toFixed(1));
+            const diffCls = diff <= 0.5 ? "badge-ok" : "badge-warn";
+            return `<tr>
+              <td><strong>${escapeHtml(r.route)}</strong></td>
+              <td>${r.voyagesCount}</td>
+              <td>${r.avgKm} km</td>
+              <td><strong>${r.avgHours} h</strong> <span class="muted">(prev. ${r.estimatedHours} h)</span> <span class="badge ${diffCls}">${diff >= 0 ? "+" : ""}${diff} h</span></td>
+              <td>${r.avgSpeedKmh} km/h <div class="muted" style="font-size:0.73rem;">${(r.avgSpeedKmh / 1.852).toFixed(1)} nós</div></td>
+              <td><span class="badge ${r.avgCompliancePct >= 90 ? "badge-ok" : "badge-warn"}">${r.avgCompliancePct}%</span></td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="6" class="muted">Nenhuma viagem registrada ainda.</td></tr>`;
+  } catch (err) {
+    console.error("Analytics error:", err);
+  }
+};
+
+document.getElementById("formCreateLivestock")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(e.target).entries());
+  const heads = Number(fd.animal_count || 0);
+  const earTags = Array.from({ length: Math.min(heads, 12) }, (_, i) => `BR015${Date.now().toString().slice(-4)}${String(i + 1).padStart(3, "0")}`);
+  const indirect = fd.indirect_farm
+    ? [{ stage: "Cria / Recria", farm: fd.indirect_farm, car: fd.indirect_car || "PA-CAR-VERIFICADO", status: "REGULAR" }]
+    : [];
+  try {
+    const res = await api("/api/lots", {
+      method: "POST",
+      body: JSON.stringify({
+        code: fd.code,
+        product_type: fd.product_type,
+        origin_community: fd.origin_community,
+        origin_lat: -1.9185,
+        origin_lng: -55.5180,
+        origin_area_ha: Number(fd.origin_area_ha || 310),
+        weight_kg: Number(fd.weight_kg || 21600),
+        car_code: fd.car_code,
+        gta_number: fd.gta_number,
+        animal_count: heads,
+        ear_tags: earTags,
+        indirect_suppliers: indirect,
+        export_destination: fd.export_destination,
+      }),
+    });
+    window.toast(`Lote bovino ${res.lot.code} (${heads} cabeças SRBIPA) ancorado na blockchain!`);
+    e.target.reset();
+    await window.loadAll();
+  } catch (err) {
+    window.toast("Erro: " + err.message);
+  }
+});
 
 // Inicialização (autentica como Admin UFOPA em DEMO_MODE e carrega tudo)
 hydrateIcons();

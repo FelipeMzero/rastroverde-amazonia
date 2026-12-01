@@ -26,8 +26,12 @@
     hum: 65.0,
     sealIntact: true,
     pendingSync: false,
-    injectFlags: { rain: false, freezer: false, seal: false },
+    injectFlags: { rain: false, freezer: false, seal: false, heat: false },
   };
+
+  function calcThi(t, ur) {
+    return Number((0.8 * t + (ur / 100) * (t - 14.4) + 46.4).toFixed(1));
+  }
 
   function haversineKm(a, b) {
     const rad = (d) => (d * Math.PI) / 180;
@@ -154,6 +158,23 @@
     document.getElementById("voyageBufferText").textContent = `${vState.offlineBuffer.length} leitura(s)`;
     document.getElementById("voyageTxCount").textContent = `${vState.syncedTxCount} ancoradas`;
 
+    const avgSpd = 20.5;
+    const elapsedH = vState.kmTraveled / avgSpd;
+    const remH = Math.max(0, (vState.totalKm - vState.kmTraveled) / avgSpd);
+    const etaEl = document.getElementById("voyageEtaText");
+    if (etaEl) etaEl.textContent = `${elapsedH.toFixed(1)} h · ETA ${remH.toFixed(1)} h`;
+
+    const spdEl = document.getElementById("voyageSpeedThiText");
+    if (spdEl) {
+      const lot = selectedLotObj();
+      if (lot?.product_type === "bovino-vivo") {
+        const thi = calcThi(vState.temp, vState.hum);
+        spdEl.innerHTML = `20.5 km/h · <span style="color:${thi > 78 ? "var(--danger)" : "var(--ok)"};">ITU ${thi}</span>`;
+      } else {
+        spdEl.textContent = `20.5 km/h (11.1 nós)`;
+      }
+    }
+
     const connEl = document.getElementById("voyageConnText");
     if (wp.connectivity === "4g_porto") {
       connEl.innerHTML = `<span style="color:var(--ok);">4G / Porto Online</span>`;
@@ -248,6 +269,10 @@
       vState.hum = Number((79.5 + Math.random() * 6).toFixed(1));
       vState.temp = Number((28.4 + Math.random() * 1.5).toFixed(1));
       vState.injectFlags.rain = false;
+    } else if (vState.injectFlags.heat) {
+      vState.temp = Number((33.5 + Math.random() * 2.0).toFixed(1));
+      vState.hum = Number((82.0 + Math.random() * 5.0).toFixed(1)); // ITU ~ 88 (> 78 estresse termico!)
+      vState.injectFlags.heat = false;
     } else if (vState.injectFlags.freezer) {
       vState.temp = Number((-12.5 + Math.random() * 2.5).toFixed(1));
       vState.hum = 89.0;
@@ -255,9 +280,13 @@
     } else {
       vState.temp = isAcai
         ? Number((-21.8 + (Math.random() - 0.5) * 1.6).toFixed(1))
+        : lot?.product_type === "bovino-vivo"
+        ? Number((25.8 + (Math.random() - 0.5) * 1.6).toFixed(1))
         : Number((27.6 + (Math.random() - 0.5) * 2.2).toFixed(1));
       vState.hum = isAcai
         ? Number((85 + Math.random() * 4).toFixed(1))
+        : lot?.product_type === "bovino-vivo"
+        ? Number((72.0 + (Math.random() - 0.5) * 5).toFixed(1))
         : Number((64.5 + (Math.random() - 0.5) * 6).toFixed(1));
     }
 
@@ -401,19 +430,31 @@
     if (!lot || !tag) return;
     try {
       const trail = trailLine ? trailLine.getLatLngs().filter((_, i) => i % 4 === 0).map((ll) => [ll.lat, ll.lng]) : [];
+      const durH = Number((vState.kmTraveled / 20.5).toFixed(1));
+      const compliance = vState.sparkPoints.length
+        ? Number((((vState.sparkPoints.length - vState.alertPins.length) / vState.sparkPoints.length) * 100).toFixed(1))
+        : 100;
       await fetch("/api/voyage/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           lot_code: lot.code,
           tag_uid: tag.tag_uid,
+          vessel_name: lot.product_type === "bovino-vivo" ? "Balsa Boiadeira Tapajós Express" : "B/M Amazônia Bio I",
+          route_name: lot.product_type === "bovino-vivo" ? "Óbidos → Vila do Conde (Barcarena)" : "Óbidos → Belém",
           km_traveled: Number(vState.kmTraveled.toFixed(1)),
+          avg_speed_kmh: 20.5,
+          duration_hours: durH,
+          estimated_hours: 49.5,
+          delay_hours: Number((durH - 49.5).toFixed(1)),
+          compliance_pct: Math.max(0, compliance),
           tx_count: vState.syncedTxCount,
           trail_points: trail,
           alert_pins: vState.alertPins,
         }),
       });
       loadSavedVoyages();
+      if (typeof window.loadAnalytics === "function") window.loadAnalytics();
     } catch {}
   }
 
@@ -617,7 +658,10 @@
     if (!routeData) return;
     if (kind === "rain") {
       vState.injectFlags.rain = true;
-      addFeed(`${window.icon("cloudRain", 13)} <strong>Chuva intensa injetada!</strong> Próxima leitura da tag registrará umidade &gt; 75% (risco aflatoxina).`, "warn");
+      addFeed(`${window.icon("cloudRain", 13)} <strong>Chuva intensa injetada!</strong> Próxima leitura registrará umidade &gt; 75% (risco aflatoxina).`, "warn");
+    } else if (kind === "heat") {
+      vState.injectFlags.heat = true;
+      addFeed(`${window.icon("thermometer", 13)} <strong>Calor excessivo na balsa boiadeira!</strong> Próxima leitura registrará ITU &gt; 78 (estresse térmico bovino).`, "warn");
     } else if (kind === "freezer") {
       vState.injectFlags.freezer = true;
       addFeed(`${window.icon("thermometer", 13)} <strong>Falha no gerador do freezer injetada!</strong> Temperatura subirá acima de &minus;18°C.`, "warn");
@@ -630,6 +674,8 @@
     const pos = boatMarker ? boatMarker.getLatLng() : wp;
     if (kind === "rain") {
       dropAlertPin(pos, "Alerta Aflatoxina (Chuva)", "Umidade > 75% detectada no porão", "warn");
+    } else if (kind === "heat") {
+      dropAlertPin(pos, "Estresse Térmico Bovino (ITU > 78)", "Ventilação/hidratação necessária na balsa", "warn");
     } else if (kind === "freezer") {
       dropAlertPin(pos, "Quebra da Cadeia Fria", "Temperatura > -18°C no freezer do barco", "warn");
     } else if (kind === "seal") {
