@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rastroverde-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rastroverde}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rastroverde}
+      POSTGRES_DB: ${POSTGRES_DB:-rastroverde}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rastroverde} -d ${POSTGRES_DB:-rastroverde}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  blockchain:
+    build:
+      context: ./blockchain
+    container_name: rastroverde-blockchain
+    restart: unless-stopped
+    environment:
+      SHARED_DIR: /shared
+    ports:
+      - "${RPC_PORT:-8545}:8545"
+    volumes:
+      - chain_shared:/shared
+    healthcheck:
+      test: ["CMD", "test", "-f", "/shared/deployment.json"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+
+  app:
+    build:
+      context: ./app
+    container_name: rastroverde-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      blockchain:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-rastroverde}:${POSTGRES_PASSWORD:-rastroverde}@postgres:5432/${POSTGRES_DB:-rastroverde}
+      RPC_URL: ${RPC_URL:-http://blockchain:8545}
+      DEPLOYMENT_FILE: /shared/deployment.json
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      AUTO_SEED: ${AUTO_SEED:-true}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DOCKER_SOCKET: /var/run/docker.sock
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - chain_shared:/shared:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  pg_data:
+  chain_shared:

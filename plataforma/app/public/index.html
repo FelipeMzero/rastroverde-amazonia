@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RastroVerde — Blockchain, IoT &amp; Navegação Fluvial da Bioeconomia Amazônica</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0f764a" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== SIDEBAR ==================== -->
+    <aside class="sidebar">
+      <div class="brand-box">
+        <span class="svg-ico" style="width:36px;height:36px;" data-icon="logo"></span>
+        <div>
+          <h1>RastroVerde</h1>
+          <span class="sub">UFOPA · Blockchain &amp; IoT</span>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Operação &amp; Cadeia</div>
+      <nav class="side-nav" id="sideNav">
+        <button class="active" data-tab="tab-lotes" data-title="Painel &amp; Lotes (EPCIS 2.0)" data-sub="Gestão de lotes da sociobiodiversidade amazônica, geolocalização EUDR e eventos ancorados na blockchain">
+          <span data-icon="layout"></span>
+          <span>Painel &amp; Lotes</span>
+        </button>
+        <button data-tab="tab-fluvial" data-title="Rota Fluvial · Óbidos → Belém" data-sub="Simulação de transporte fluvial no Rio Amazonas e Estreitos de Breves (~1.015 km) com Store-and-Forward e âncora on-chain">
+          <span data-icon="ship"></span>
+          <span>Mapa Fluvial</span>
+          <span class="nav-pill">AO VIVO</span>
+        </button>
+        <button data-tab="tab-hardware" data-title="Hardware, Tags &amp; Gateway" data-sub="Tags de baixo consumo (nRF52840 / SX1262 / NTAG 424 DNA), provisionamento de chaves e validação em 5 camadas">
+          <span data-icon="cpu"></span>
+          <span>Hardware &amp; Tags</span>
+        </button>
+        <button data-tab="tab-auditoria" data-title="Auditoria Blockchain &amp; Antifraude" data-sub="Verificação independente de integridade: PostgreSQL off-chain vs Smart Contract Rastreio.sol">
+          <span data-icon="shieldCheck"></span>
+          <span>Auditoria</span>
+        </button>
+
+        <div class="nav-section-label">Infraestrutura &amp; Pesquisa</div>
+        <button data-tab="tab-benchmark" data-title="Benchmark Científico" data-sub="Comparativo real on-chain: Ancoragem Individual (N TXs) vs Árvore de Merkle (1 TX) com exportação CSV">
+          <span data-icon="barChart"></span>
+          <span>Benchmark</span>
+        </button>
+        <button data-tab="tab-docker" data-title="Conexão Docker Engine" data-sub="Monitoramento em tempo real dos containers, CPU/RAM, redes e logs via /var/run/docker.sock">
+          <span data-icon="docker"></span>
+          <span>Docker Engine</span>
+        </button>
+        <button data-tab="tab-fisico" data-title="Ferramentas Físicas &amp; Protocolo" data-sub="Kit de campo, instrumentos de bancada (PPK2, NaCl 75% UR) e modelo de validação em 5 camadas">
+          <span data-icon="wrench"></span>
+          <span>Kit Físico &amp; Lab</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-status">
+        <div class="sys-pill">
+          <span class="pulse-dot off" id="chainDot"></span>
+          <div style="min-width:0;">
+            <span class="title" id="chainTitle">Blockchain EVM</span>
+            <span class="meta" id="chainMeta">Conectando...</span>
+          </div>
+        </div>
+        <div class="sys-pill">
+          <span class="pulse-dot blue off" id="dockerDot"></span>
+          <div style="min-width:0;">
+            <span class="title" id="dockerTitle">Docker Engine</span>
+            <span class="meta" id="dockerMeta">Verificando socket...</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== CONTEÚDO PRINCIPAL ==================== -->
+    <div class="main-col">
+      <header class="page-header">
+        <div class="page-title">
+          <h2 id="pageHeading">Painel &amp; Lotes (EPCIS 2.0)</h2>
+          <p id="pageSub">Gestão de lotes da sociobiodiversidade amazônica, geolocalização EUDR e eventos ancorados na blockchain</p>
+        </div>
+        <div class="actions">
+          <div style="display:flex;align-items:center;gap:6px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:8px;padding:4px 8px;">
+            <span data-icon="user" data-size="14"></span>
+            <select id="rbacRoleSelect" style="border:none;background:transparent;padding:2px 4px;font-size:0.78rem;font-weight:600;width:auto;" title="Perfil RBAC e carteira Ethereum ativa">
+              <option value="admin">Admin UFOPA (Carteira #0)</option>
+              <option value="cooperativa">Cooperativa CEQMO (Carteira #1)</option>
+              <option value="transportador">B/M Amazônia Bio I (Carteira #2)</option>
+              <option value="uba">UBA Boa Vista (Carteira #3)</option>
+            </select>
+            <span class="mono muted" id="activeWalletPill" style="font-size:0.7rem;"></span>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="loadAll()">
+            <span data-icon="refresh" data-size="14"></span> Atualizar
+          </button>
+          <button class="btn btn-outline btn-sm" id="btnResetDemo">
+            <span data-icon="rotateCcw" data-size="14"></span> Resetar Demo
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- ==================== ABA 1: LOTES ==================== -->
+        <section id="tab-lotes" class="tab-panel active">
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div>
+                <div class="label">Lotes Rastreados</div>
+                <div class="value" id="kpiLots">—</div>
+                <div class="sub" id="kpiLotsSub">ativos na cadeia</div>
+              </div>
+              <div class="kpi-icon"><span data-icon="box" data-size="20"></span></div>
+            </div>
+            <div class="kpi">
+              <div>
+                <div class="label">Eventos On-Chain</div>
+                <div class="value" id="kpiEvents">—</div>
+                <div class="sub">EPCIS 2.0 + Telemetria</div>
+              </div>
+              <div class="kpi-icon river"><span data-icon="layers" data-size="20"></span></div>
+            </div>
+            <div class="kpi">
+              <div>
+                <div class="label">Tags Provisionadas</div>
+                <div class="value" id="kpiTags">—</div>
+                <div class="sub" id="kpiTagsSub">vinculadas</div>
+              </div>
+              <div class="kpi-icon"><span data-icon="radio" data-size="20"></span></div>
+            </div>
+            <div class="kpi">
+              <div>
+                <div class="label">Alertas Bioeconomia</div>
+                <div class="value" id="kpiAlerts">—</div>
+                <div class="sub">Aflatoxina · Frio · Lacre</div>
+              </div>
+              <div class="kpi-icon warn"><span data-icon="alertTriangle" data-size="20"></span></div>
+            </div>
+            <div class="kpi">
+              <div>
+                <div class="label">Ataques Bloqueados</div>
+                <div class="value" id="kpiRejected">—</div>
+                <div class="sub">ECDSA · Replay · Física</div>
+              </div>
+              <div class="kpi-icon danger"><span data-icon="shieldAlert" data-size="20"></span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="box" data-size="18"></span> Lotes da Sociobiodiversidade Amazônica</h3>
+              <button class="btn btn-river btn-sm" onclick="switchTab('tab-fluvial')">
+                <span data-icon="ship" data-size="14"></span> Simular Transporte Fluvial Óbidos → Belém
+              </button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Código / TX</th>
+                    <th>Produto</th>
+                    <th>Origem (EUDR 6 casas)</th>
+                    <th>Peso</th>
+                    <th>Tags</th>
+                    <th>Eventos / Qualidade</th>
+                    <th>Status</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="lotsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3><span data-icon="plus" data-size="18"></span> Criar Novo Lote (Coleta / Commissioning)</h3>
+              </div>
+              <p class="muted" style="margin-top:-6px;margin-bottom:14px;">Dados pessoais ficam off-chain no PostgreSQL (LGPD); o smart contract <code>Rastreio.sol</code> recebe o hash da origem EUDR.</p>
+              <form id="formCreateLot">
+                <div class="row">
+                  <div>
+                    <label>Código do Lote</label>
+                    <input name="code" placeholder="CAST-ORX-2026-003" required />
+                  </div>
+                  <div>
+                    <label>Produto da Bioeconomia</label>
+                    <select name="product_type" required>
+                      <option value="castanha-do-para">Castanha-do-Pará (UR &le; 75%)</option>
+                      <option value="acai-congelado">Polpa de Açaí Congelada (&minus;18°C a &minus;25°C)</option>
+                      <option value="cacau-nativo">Cacau Nativo (UR &le; 70%)</option>
+                      <option value="oleo-andiroba">Óleo de Andiroba (T &le; 40°C)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Comunidade / Território (off-chain)</label>
+                    <input name="origin_community" placeholder="Quilombo Cachoeira Porteira — Oriximiná/PA" required />
+                  </div>
+                  <div>
+                    <label>Ator / Cooperativa</label>
+                    <input name="actor_name" value="Cooperativa CEQMO" required />
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Latitude (EUDR)</label>
+                    <input name="origin_lat" type="number" step="0.000001" value="-1.083412" required />
+                  </div>
+                  <div>
+                    <label>Longitude (EUDR)</label>
+                    <input name="origin_lng" type="number" step="0.000001" value="-57.056214" required />
+                  </div>
+                  <div>
+                    <label>Área (ha)</label>
+                    <input name="origin_area_ha" type="number" step="0.1" value="3.2" required />
+                  </div>
+                  <div>
+                    <label>Peso (kg)</label>
+                    <input name="weight_kg" type="number" step="0.1" value="350" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                  <span data-icon="checkCircle" data-size="15"></span> Criar Lote &amp; Ancorar na Blockchain
+                </button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3><span data-icon="gitBranch" data-size="18"></span> Registrar Evento EPCIS 2.0 / Transformação</h3>
+              </div>
+              <form id="formAddEvent">
+                <div class="row">
+                  <div>
+                    <label>Lote Ativo</label>
+                    <select name="lot_code" id="eventLotSelect" required></select>
+                  </div>
+                  <div>
+                    <label>Etapa da Cadeia (CTE)</label>
+                    <select name="event_type" required>
+                      <option value="storing">Secagem / Armazenamento (storing)</option>
+                      <option value="shipping">Transporte Fluvial (shipping)</option>
+                      <option value="receiving">Recebimento no Porto / UBA (receiving)</option>
+                      <option value="inspecting">Laudo / Análise Aflatoxina (inspecting)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Responsável / Embarcação</label>
+                    <input name="actor_name" placeholder="B/M Amazônia Bio I" required />
+                  </div>
+                  <div>
+                    <label>Local</label>
+                    <input name="location_name" placeholder="Porto de Óbidos / PA" required />
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Observações (hash gravado on-chain)</label>
+                    <input name="notes" placeholder="Ex.: Umidade aferida em estufa: 11,4%; laudo de aflatoxina < 2 ppb." />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                  <span data-icon="anchor" data-size="15"></span> Ancorar Evento EPCIS
+                </button>
+              </form>
+
+              <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+              <h4 style="margin:0 0 10px; font-size:0.92rem; display:flex; align-items:center; gap:7px;">
+                <span data-icon="layers" data-size="16"></span> Transformar Lote (Beneficiamento na UBA)
+              </h4>
+              <form id="formTransform">
+                <div class="row">
+                  <div>
+                    <label>Lote de Entrada (encerrado)</label>
+                    <select name="input_code" id="transformInputSelect" required></select>
+                  </div>
+                  <div>
+                    <label>Novo Lote Beneficiado</label>
+                    <input name="output_code" placeholder="CAST-BENEF-2026-010" required />
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Unidade de Beneficiamento</label>
+                    <input name="facility_name" value="UBA Boa Vista do Cuminã" required />
+                  </div>
+                  <div>
+                    <label>Peso Final (kg)</label>
+                    <input name="output_weight_kg" type="number" step="0.1" value="195" required />
+                  </div>
+                </div>
+                <div class="actions">
+                  <button type="submit" class="btn btn-outline">
+                    <span data-icon="gitBranch" data-size="15"></span> Executar Transformação On-Chain
+                  </button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="testMassBalanceFraud()" title="Tenta gerar 600 kg a partir de um lote menor para demonstrar o bloqueio on-chain">
+                    <span data-icon="scale" data-size="14"></span> Testar Lavagem (600 kg)
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 2: MAPA FLUVIAL ÓBIDOS → BELÉM ==================== -->
+        <section id="tab-fluvial" class="tab-panel">
+          <div class="voyage-layout">
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-head">
+                <h3><span data-icon="ship" data-size="19"></span> Navegação Fluvial: Óbidos → Belém (Rio Amazonas &amp; Estreitos de Breves)</h3>
+                <span class="badge badge-river" id="voyageStatusBadge">
+                  <span data-icon="anchor" data-size="13"></span> Atracado em Óbidos
+                </span>
+              </div>
+
+              <div id="voyageMap"></div>
+
+              <div style="margin-top:14px;">
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; font-weight:600;">
+                  <span id="voyageWaypointText">Porto de Óbidos (km 0)</span>
+                  <span class="mono" id="voyageKmText">0.0 / 1015 km (0%)</span>
+                </div>
+                <div class="voyage-progress-bar">
+                  <div class="voyage-progress-fill" id="voyageProgressFill"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:var(--muted); margin-top:4px;">
+                  <span>Óbidos (km 0)</span>
+                  <span>Santarém (118 km)</span>
+                  <span>Almeirim (430 km)</span>
+                  <span>Breves (745 km)</span>
+                  <span>Belém (1015 km)</span>
+                </div>
+              </div>
+
+              <div class="sparkline-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <span style="font-size:0.76rem; font-weight:700; display:flex; align-items:center; gap:6px;">
+                    <span data-icon="activity" data-size="14"></span> Curva de Telemetria da Carga na Viagem
+                  </span>
+                  <span class="muted" style="font-size:0.74rem;" id="sparklineLegend">Aguardando partida do barco...</span>
+                </div>
+                <div id="voyageSparkline" style="height:82px; width:100%;"></div>
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-head">
+                  <h3><span data-icon="compass" data-size="18"></span> Painel de Bordo &amp; Store-and-Forward</h3>
+                </div>
+
+                <div class="row" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+                  <div>
+                    <label>Tag / Carga a Bordo</label>
+                    <select id="voyageTagSelect"></select>
+                  </div>
+                  <div>
+                    <label>Velocidade da Simulação</label>
+                    <select id="voyageSpeedSelect">
+                      <option value="1">1x (Detalhada)</option>
+                      <option value="2">2x (Normal)</option>
+                      <option value="5" selected>5x (Demonstração)</option>
+                      <option value="10">10x (Rápida)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="actions" style="margin-bottom:12px;">
+                  <button class="btn btn-primary" id="btnVoyagePlay">
+                    <span data-icon="play" data-size="14"></span> Iniciar Viagem
+                  </button>
+                  <button class="btn btn-outline" id="btnVoyagePause" disabled>
+                    <span data-icon="pause" data-size="14"></span> Pausar
+                  </button>
+                  <button class="btn btn-outline" id="btnVoyageReset">
+                    <span data-icon="rotateCcw" data-size="14"></span> Reiniciar
+                  </button>
+                </div>
+
+                <div class="telemetry-mini-grid">
+                  <div class="mini-stat">
+                    <div class="k"><span data-icon="wifi" data-size="13"></span> Conectividade</div>
+                    <div class="v" id="voyageConnText" style="font-size:0.92rem;">4G Porto Óbidos</div>
+                  </div>
+                  <div class="mini-stat">
+                    <div class="k"><span data-icon="database" data-size="13"></span> Buffer Flash da Tag</div>
+                    <div class="v" id="voyageBufferText">0 leituras</div>
+                  </div>
+                  <div class="mini-stat">
+                    <div class="k"><span data-icon="thermometer" data-size="13"></span> Temperatura</div>
+                    <div class="v" id="voyageTempText">— °C</div>
+                  </div>
+                  <div class="mini-stat">
+                    <div class="k"><span data-icon="droplet" data-size="13"></span> Umidade Relativa</div>
+                    <div class="v" id="voyageHumText">— %</div>
+                  </div>
+                  <div class="mini-stat">
+                    <div class="k"><span data-icon="mapPin" data-size="13"></span> Coordenadas (EUDR)</div>
+                    <div class="v mono" id="voyageCoordText" style="font-size:0.78rem;">-1.918500, -55.518000</div>
+                  </div>
+                  <div class="mini-stat">
+                    <div class="k"><span data-icon="anchor" data-size="13"></span> TXs na Blockchain</div>
+                    <div class="v" id="voyageTxCount">0 ancoradas</div>
+                  </div>
+                </div>
+
+                <label style="margin-top:8px;">Injetar Ocorrência Real em Navegação</label>
+                <div class="actions">
+                  <button class="btn btn-warn btn-sm" onclick="voyageInject('rain')">
+                    <span data-icon="cloudRain" data-size="14"></span> Chuva / Umidade &gt; 75%
+                  </button>
+                  <button class="btn btn-warn btn-sm" onclick="voyageInject('freezer')">
+                    <span data-icon="thermometer" data-size="14"></span> Falha Freezer (&gt; &minus;18°C)
+                  </button>
+                  <button class="btn btn-danger btn-sm" onclick="voyageInject('seal')">
+                    <span data-icon="unlock" data-size="14"></span> Romper Lacre no Porão
+                  </button>
+                  <button class="btn btn-river btn-sm" onclick="voyageForceSync()">
+                    <span data-icon="satellite" data-size="14"></span> Sync Starlink Agora
+                  </button>
+                </div>
+              </div>
+
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-head" style="margin-bottom:6px;">
+                  <h3><span data-icon="activity" data-size="17"></span> Diário de Bordo &amp; Âncoras Merkle On-Chain</h3>
+                </div>
+                <div class="voyage-feed" id="voyageFeed">
+                  <div class="feed-item river">
+                    <strong>Pronto para embarque em Óbidos.</strong> Clique em <em>Iniciar Viagem</em> para navegar pelo Rio Amazonas, acumular leituras offline nos trechos sem sinal (Estreitos de Breves) e sincronizar em lote via <strong>Árvore de Merkle</strong> nos portos.
+                  </div>
+                </div>
+                <div id="savedVoyagesBox" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 3: HARDWARE & TAGS ==================== -->
+        <section id="tab-hardware" class="tab-panel">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3><span data-icon="cpu" data-size="18"></span> Provisionar Tag de Baixo Consumo</h3>
+              </div>
+              <p class="muted" style="margin-top:-6px;margin-bottom:14px;">Cadastre uma tag física real (endereço público gerado dentro do nRF52840/ATECC608B) ou gere uma tag simulada.</p>
+              <form id="formCreateTag">
+                <div class="row">
+                  <div>
+                    <label>UID da Tag</label>
+                    <input name="tag_uid" placeholder="TAG-BLE-003" required />
+                  </div>
+                  <div>
+                    <label>Hardware / Rádio</label>
+                    <select name="hardware_type">
+                      <option value="BLE-nRF52840">BLE Logger (nRF52840 + SHT40)</option>
+                      <option value="LoRa-SX1262">LoRa Transporte (nRF52840 + SX1262 AU915)</option>
+                      <option value="NFC-NTAG424">NFC Embalagem (NTAG 424 DNA)</option>
+                      <option value="Simulador-SW">Simulador em Software</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Modo de Chave Criptográfica</label>
+                    <select name="mode" id="tagModeSelect">
+                      <option value="simulated">Simulada (gera par secp256k1 p/ testes)</option>
+                      <option value="physical">Hardware Físico Real (chave nunca sai do chip)</option>
+                    </select>
+                  </div>
+                  <div id="physicalAddrWrap" style="display:none;">
+                    <label>Endereço Público do Chip (0x...)</label>
+                    <input name="eth_address" placeholder="0x1234..." />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                  <span data-icon="plus" data-size="15"></span> Provisionar Tag
+                </button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3><span data-icon="radio" data-size="18"></span> Simulador de Gateway &amp; Ataques (5 Camadas)</h3>
+              </div>
+              <p class="muted" style="margin-top:-6px;margin-bottom:12px;">Envia pacotes assinados ao endpoint <code>POST /api/hardware/gateway/telemetry</code> e valida cada camada em tempo real.</p>
+              <div class="row" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div>
+                  <label>Tag Vinculada</label>
+                  <select id="simTagSelect"></select>
+                </div>
+                <div>
+                  <label>Gateway (Achador Comunitário)</label>
+                  <input id="simGatewayInput" value="GW-BARCO-TROMBETAS-01" />
+                </div>
+              </div>
+              <div class="scenario-grid">
+                <button class="btn btn-primary btn-sm" onclick="runSim('normal')"><span data-icon="checkCircle" data-size="14"></span> Leitura Normal</button>
+                <button class="btn btn-river btn-sm" onclick="runSim('merkle_batch')"><span data-icon="layers" data-size="14"></span> Merkle Batch (5→1 TX)</button>
+                <button class="btn btn-river btn-sm" onclick="runSim('lora_binario_24b')"><span data-icon="radio" data-size="14"></span> Frame LoRa 24B</button>
+                <button class="btn btn-warn btn-sm" onclick="runSim('alerta_qualidade')"><span data-icon="alertTriangle" data-size="14"></span> Alerta Umidade / Frio</button>
+                <button class="btn btn-warn btn-sm" onclick="runSim('lacre_violado')"><span data-icon="unlock" data-size="14"></span> Romper Lacre Físico</button>
+                <button class="btn btn-danger btn-sm" onclick="runSim('ataque_assinatura_falsa')"><span data-icon="shieldAlert" data-size="14"></span> Ataque: Tag Clonada</button>
+                <button class="btn btn-danger btn-sm" onclick="runSim('ataque_replay')"><span data-icon="shieldAlert" data-size="14"></span> Ataque: Replay Nonce</button>
+                <button class="btn btn-danger btn-sm" onclick="runSim('sensor_impossivel')"><span data-icon="xCircle" data-size="14"></span> Sensor Fora da Faixa</button>
+              </div>
+              <div id="simOutput" style="margin-top:12px;"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="bluetooth" data-size="18"></span> Gateway de Campo PWA (Offline IndexedDB + Web Bluetooth + Web NFC)</h3>
+              <span class="badge badge-river" id="pwaQueueCount">0 pendente(s) no IndexedDB</span>
+            </div>
+            <p class="muted" style="margin-top:-6px;margin-bottom:12px;">No Chrome Android (ou Desktop com BLE), este painel funciona como <strong>PWA offline-first</strong> conectando-se diretamente ao firmware <code>plataforma/firmware/rastroverde_tag.ino</code> via Web Bluetooth e lendo etiquetas NTAG 424 DNA via Web NFC.</p>
+            <div class="actions">
+              <button class="btn btn-river btn-sm" onclick="connectBleTag()"><span data-icon="bluetooth" data-size="14"></span> Conectar Tag BLE Real (nRF52)</button>
+              <button class="btn btn-outline btn-sm" onclick="scanNfcTag()"><span data-icon="radio" data-size="14"></span> Ler Etiqueta NFC (NTAG 424)</button>
+              <button class="btn btn-outline btn-sm" onclick="pwaQueueDemoEvent()"><span data-icon="database" data-size="14"></span> Enfileirar Evento Offline (IndexedDB)</button>
+              <button class="btn btn-primary btn-sm" onclick="pwaFlushQueue()"><span data-icon="refresh" data-size="14"></span> Sincronizar Fila Offline</button>
+            </div>
+            <div id="pwaHardwareOut" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="cpu" data-size="18"></span> Inventário de Tags Provisionadas</h3>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tag UID</th>
+                    <th>Hardware</th>
+                    <th>Endereço Público (Chave)</th>
+                    <th>Lote Vinculado</th>
+                    <th>Bateria / Lacre</th>
+                    <th>Nonce</th>
+                    <th>Status</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="tagsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 4: AUDITORIA ==================== -->
+        <section id="tab-auditoria" class="tab-panel">
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="shieldCheck" data-size="18"></span> Auditoria Independente: PostgreSQL vs Smart Contract</h3>
+            </div>
+            <p class="muted" style="margin-top:-6px;margin-bottom:14px;">Recalcula o hash Keccak-256 canônico de cada evento no banco off-chain e confronta com o contrato <code>Rastreio.sol</code>.</p>
+            <div class="actions" style="margin-bottom:14px;">
+              <select id="auditLotSelect" style="max-width:300px;"></select>
+              <button class="btn btn-primary" onclick="runAudit()"><span data-icon="search" data-size="15"></span> Auditar Lote</button>
+              <button class="btn btn-danger" onclick="simulateTamper()"><span data-icon="zap" data-size="15"></span> Simular Adulteração no Postgres</button>
+              <button class="btn btn-outline" onclick="restoreTamper()"><span data-icon="rotateCcw" data-size="15"></span> Restaurar Dado Original</button>
+            </div>
+            <div id="auditResult"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="activity" data-size="18"></span> Log do Motor de Validação (Telemetria &amp; Tentativas Bloqueadas)</h3>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Horário</th>
+                    <th>Tag / Lote</th>
+                    <th>Gateway</th>
+                    <th>Resultado</th>
+                    <th>Diagnóstico das 5 Camadas</th>
+                  </tr>
+                </thead>
+                <tbody id="validationLogsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA: BENCHMARK CIENTÍFICO ==================== -->
+        <section id="tab-benchmark" class="tab-panel">
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="barChart" data-size="18"></span> Benchmark On-Chain: Ancoragem Individual vs Árvore de Merkle</h3>
+              <div class="actions">
+                <select id="benchCountSelect" style="width:160px;">
+                  <option value="10">10 leituras</option>
+                  <option value="15" selected>15 leituras</option>
+                  <option value="25">25 leituras</option>
+                  <option value="40">40 leituras</option>
+                </select>
+                <button class="btn btn-primary" id="btnRunBench" onclick="runBenchmark()">
+                  <span data-icon="play" data-size="14"></span> Executar Benchmark Real
+                </button>
+                <a class="btn btn-outline" href="/api/benchmark/csv" target="_blank" id="btnBenchCsv" style="display:none;">
+                  <span data-icon="download" data-size="14"></span> Exportar CSV
+                </a>
+              </div>
+            </div>
+            <p class="muted" style="margin-top:-6px;margin-bottom:14px;">Executa transações reais contra o contrato <code>Rastreio.sol</code> comparando <strong>N transações individuais</strong> com <strong>1 única transação Merkle Batch</strong> + verificação matemática on-chain via <code>verificarProvaMerkle()</code>.</p>
+            <div id="benchResult">
+              <div class="banner banner-river">Clique em <strong>Executar Benchmark Real</strong> para coletar métricas de latência, redução de transações e vazão diretamente na blockchain.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 5: CONEXÃO DOCKER ==================== -->
+        <section id="tab-docker" class="tab-panel">
+          <div id="dockerHostBanner"></div>
+
+          <div class="docker-grid" id="dockerContainersGrid">
+            <div class="card"><p class="muted">Consultando Docker Engine via <code>/var/run/docker.sock</code>...</p></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="terminal" data-size="18"></span> Logs dos Containers em Tempo Real</h3>
+              <div class="actions">
+                <select id="dockerLogContainerSelect" style="width:230px;">
+                  <option value="rastroverde-web">rastroverde-web</option>
+                  <option value="rastroverde-blockchain">rastroverde-blockchain</option>
+                  <option value="rastroverde-postgres">rastroverde-postgres</option>
+                </select>
+                <button class="btn btn-outline btn-sm" onclick="loadDockerLogs()">
+                  <span data-icon="refresh" data-size="14"></span> Atualizar Logs
+                </button>
+              </div>
+            </div>
+            <div class="terminal-box" id="dockerLogsOutput">Selecione um container para inspecionar stdout/stderr diretamente pelo Docker Engine API...</div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 6: KIT FÍSICO ==================== -->
+        <section id="tab-fisico" class="tab-panel">
+          <div class="card">
+            <div class="card-head">
+              <h3><span data-icon="wrench" data-size="18"></span> Kit de Ferramentas Físicas &amp; Protocolo de Validação (Bancada e Campo)</h3>
+            </div>
+            <p class="muted" style="margin-top:-6px;margin-bottom:16px;">Documentação completa em <code>09_hardware_validacao_fisica.md</code>. Abaixo estão os instrumentos físicos usados para coletar, calibrar e provar a veracidade dos dados da floresta até a blockchain.</p>
+
+            <h4 style="margin:0 0 8px;">1. Hardware de Campo (Saca, Caixa Térmica, Barco e Embalagem)</h4>
+            <div class="table-wrap" style="margin-bottom:18px;">
+              <table>
+                <thead>
+                  <tr><th>Camada Física</th><th>Componente / Ferramenta</th><th>Função na Cadeia</th><th>Como Valida a Informação</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Tag Logger</strong></td>
+                    <td>nRF52840 + <strong>SHT40</strong> (±0,2°C / ±1,5% UR) + CR2032 ou <strong>ER14250</strong> (frio)</td>
+                    <td>Registra T/UR na flash sem internet (~7 µA médio)</td>
+                    <td>Encadeia <code>hash_n = H(dado_n || hash_{n-1})</code> e assina com chave privada protegida</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Elemento Seguro</strong></td>
+                    <td><strong>CryptoCell-310</strong> (nRF52840) ou <strong>ATECC608B</strong></td>
+                    <td>Chave privada inviolável (ECDSA)</td>
+                    <td>Impede clonagem; smart contract valida via <code>ECDSA.recover</code> + nonce</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Lacre Anti-Troca</strong></td>
+                    <td><strong>Reed Switch + Ímã</strong> / fio condutivo rompível + fotodiodo</td>
+                    <td>Detecta abertura da saca ou caixa no porão do barco</td>
+                    <td>Interrupção GPIO grava <code>seal_intact = false</code> irreversível no log assinado</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Rádio Longo Alcance</strong></td>
+                    <td><strong>SX1262 LoRa (AU915)</strong> — RAK4631 / Heltec</td>
+                    <td>Transmite do barco no Rio Amazonas ao porto</td>
+                    <td>Assinatura ponta a ponta independe do gateway (rede não confiável)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Embalagem Final</strong></td>
+                    <td>Etiqueta NFC <strong>NTAG 424 DNA</strong> + QR Code GS1 Digital Link</td>
+                    <td>Evita cópia de rótulo/QR Code no varejo</td>
+                    <td>Código criptográfico dinâmico único (SUN/SDM) a cada toque no celular</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h4 style="margin:0 0 8px;">2. Instrumentos de Bancada (Calibração e Validação Metrológica)</h4>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Instrumento Físico</th><th>O que Mede</th><th>Evidência Gerada</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Nordic PPK2</strong> (ou INA219/INA226)</td>
+                    <td>Perfil de corrente em µA (sono, BLE TX, pico LoRa)</td>
+                    <td>Curva real de consumo e projeção de autonomia (2+ anos)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Termo-higrômetro RBC</strong> + <strong>Solução Salina NaCl (75,3% UR)</strong></td>
+                    <td>Calibração do SHT40 exatamente no limiar crítico da aflatoxina</td>
+                    <td>Desvio máximo comprovado (&lt; ±2% UR) antes do campo</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Freezer (−20°C)</strong> + Termopar Tipo K</td>
+                    <td>Comportamento da bateria ER14250 vs CR2032 no frio extremo</td>
+                    <td>Validação real da cadeia fria da polpa de açaí</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Receptor RTL-SDR</strong> + Gravador SWD/J-Link</td>
+                    <td>Espectro 915 MHz (Anatel AU915), RSSI/SNR e gravação segura</td>
+                    <td>Conformidade RF e relatório de enlace em mata/rio</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" id="modalContent"></div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/icons.js"></script>
+  <script src="/pwa.js"></script>
+  <script src="/voyage.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

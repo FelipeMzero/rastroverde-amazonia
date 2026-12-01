@@ -1,0 +1,10 @@
+{
+  "name": "RastroVerde — Bioeconomia Amazônica",
+  "short_name": "RastroVerde",
+  "description": "Plataforma offline-first de rastreabilidade com Blockchain, Tags BLE/LoRa e Navegação Fluvial",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#081e15",
+  "theme_color": "#0f764a",
+  "lang": "pt-BR"
+}

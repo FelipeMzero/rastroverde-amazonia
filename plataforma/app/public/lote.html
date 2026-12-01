@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Passaporte Digital — RastroVerde Amazônia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header style="background:linear-gradient(120deg,#081e15,#0f764a);color:#fff;padding:16px 28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span class="svg-ico" style="width:36px;height:36px;" id="passLogo"></span>
+      <div>
+        <h1 style="margin:0;font-size:1.2rem;font-weight:700;letter-spacing:-0.02em;">Passaporte Digital · RastroVerde Amazônia</h1>
+        <p style="margin:2px 0 0;font-size:0.8rem;opacity:0.86;">Verificação independente de origem (EUDR) e telemetria assinada por hardware em Blockchain</p>
+      </div>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.28);" id="backBtn">
+      Voltar ao Painel
+    </a>
+  </header>
+
+  <main class="content" id="passportRoot">
+    <p class="muted">Carregando passaporte e conferindo hashes na blockchain...</p>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/icons.js"></script>
+  <script src="/lote.js"></script>
+</body>
+</html>

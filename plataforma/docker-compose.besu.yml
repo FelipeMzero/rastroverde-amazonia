@@ -1,0 +1,83 @@
+# Perfil institucional: Consorcio Hyperledger Besu QBFT (4 nos validadores, igual a Rede Blockchain Brasil - RBB)
+# Uso:
+#   1) Gere as chaves dos 4 validadores e o extraData QBFT seguindo besu/README.md
+#   2) docker compose -f docker-compose.besu.yml up -d
+services:
+  besu-node1-ufopa:
+    image: hyperledger/besu:24.10.0
+    container_name: rastroverde-besu-ufopa
+    command:
+      - --genesis-file=/config/genesis.json
+      - --data-path=/var/lib/besu
+      - --rpc-http-enabled
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT,ADMIN
+      - --host-allowlist=*
+      - --rpc-http-cors-origins=all
+      - --min-gas-price=0
+    ports:
+      - "8545:8545"
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - besu_ufopa_data:/var/lib/besu
+
+  besu-node2-cooperativa:
+    image: hyperledger/besu:24.10.0
+    container_name: rastroverde-besu-cooperativa
+    command:
+      - --genesis-file=/config/genesis.json
+      - --data-path=/var/lib/besu
+      - --rpc-http-enabled
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "8546:8545"
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - besu_coop_data:/var/lib/besu
+
+  besu-node3-porto:
+    image: hyperledger/besu:24.10.0
+    container_name: rastroverde-besu-porto
+    command:
+      - --genesis-file=/config/genesis.json
+      - --data-path=/var/lib/besu
+      - --rpc-http-enabled
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "8547:8545"
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - besu_porto_data:/var/lib/besu
+
+  besu-node4-auditor:
+    image: hyperledger/besu:24.10.0
+    container_name: rastroverde-besu-auditor
+    command:
+      - --genesis-file=/config/genesis.json
+      - --data-path=/var/lib/besu
+      - --rpc-http-enabled
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "8548:8545"
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - besu_auditor_data:/var/lib/besu
+
+volumes:
+  besu_ufopa_data:
+  besu_coop_data:
+  besu_porto_data:
+  besu_auditor_data:

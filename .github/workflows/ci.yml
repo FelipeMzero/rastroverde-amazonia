@@ -1,0 +1,59 @@
+name: RastroVerde CI (Hardhat + Slither + Node Tests)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  solidity-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile & test PoC contract
+        working-directory: poc
+        run: |
+          npm ci || npm install
+          npx hardhat test
+      - name: Compile platform Rastreio.sol (Merkle + RBAC + Mass Balance)
+        working-directory: plataforma/blockchain
+        run: |
+          npm install
+          npx hardhat compile
+
+  slither-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies & Slither
+        working-directory: plataforma/blockchain
+        run: |
+          npm install
+          pip install slither-analyzer solc-select
+          solc-select install 0.8.24
+          solc-select use 0.8.24
+      - name: Run Slither static analysis
+        working-directory: plataforma/blockchain
+        run: slither contracts/Rastreio.sol --solc-remaps "@openzeppelin=node_modules/@openzeppelin" --fail-high
+
+  node-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Node.js unit tests (Merkle & LoRa 24B Codec)
+        working-directory: plataforma/app
+        run: |
+          npm install
+          npm test

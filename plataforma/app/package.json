@@ -1,0 +1,16 @@
+{
+  "name": "rastroverde-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/e2e.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "ethers": "^6.13.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.3",
+    "qrcode": "^1.5.4"
+  }
+}
